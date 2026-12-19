@@ -135,6 +135,7 @@ export async function POST(req: NextRequest) {
         subject: `[PRUEBA] ${emailContent.subject}`,
         html: emailContent.html,
         text: emailContent.text,
+        attachments: emailContent.attachments,
       });
     } finally {
       transporter.close();

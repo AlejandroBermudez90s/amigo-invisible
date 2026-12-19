@@ -1,9 +1,18 @@
 import nodemailer from "nodemailer";
+import type Mail from "nodemailer/lib/mailer";
 import { interpolateEmailText, resolveEmailTemplate } from "./email-defaults";
+import {
+  EMAIL_GIFTS_GARLAND_B64,
+  EMAIL_HEADER_BANNER_B64,
+  EMAIL_SECRET_ENVELOPE_B64,
+} from "./email-images";
 import type { EmailTemplate, EventDetails } from "./types";
 
 const COUNTRY_FLAG_REGEX = /[\u{1F1E6}-\u{1F1FF}]{2}/gu;
-const DEFAULT_ASSET_BASE_URL = "https://amigo-invisible-dun.vercel.app";
+
+const CID_HEADER = "header-banner@amigo-invisible";
+const CID_ENVELOPE = "secret-envelope@amigo-invisible";
+const CID_GIFTS = "gifts-garland@amigo-invisible";
 
 export function escapeHtml(str: string): string {
   return str
@@ -31,16 +40,34 @@ function escapeMultilineHtml(str: string): string {
   return replaceFlagsWithImg(escapeHtml(str)).replace(/\n/g, "<br/>");
 }
 
-function resolveAssetBaseUrl(baseUrl?: string): string {
-  if (
-    baseUrl &&
-    /^https:\/\//i.test(baseUrl) &&
-    !baseUrl.includes("localhost") &&
-    !baseUrl.includes("127.0.0.1")
-  ) {
-    return baseUrl.replace(/\/$/, "");
+function getInlineAttachment(
+  kind: "header" | "envelope" | "gifts"
+): Mail.Attachment {
+  if (kind === "header") {
+    return {
+      filename: "header-banner.jpg",
+      content: Buffer.from(EMAIL_HEADER_BANNER_B64, "base64"),
+      contentType: "image/jpeg",
+      cid: CID_HEADER,
+      contentDisposition: "inline",
+    };
   }
-  return DEFAULT_ASSET_BASE_URL;
+  if (kind === "envelope") {
+    return {
+      filename: "secret-envelope.jpg",
+      content: Buffer.from(EMAIL_SECRET_ENVELOPE_B64, "base64"),
+      contentType: "image/jpeg",
+      cid: CID_ENVELOPE,
+      contentDisposition: "inline",
+    };
+  }
+  return {
+    filename: "gifts-garland.jpg",
+    content: Buffer.from(EMAIL_GIFTS_GARLAND_B64, "base64"),
+    contentType: "image/jpeg",
+    cid: CID_GIFTS,
+    contentDisposition: "inline",
+  };
 }
 
 export function getGmailConfig() {
@@ -120,19 +147,11 @@ function buildEventDetailsRows(event: EventDetails): string {
   `;
 }
 
-function buildIllustratedHeader(
-  title: string,
-  subtitle: string,
-  assetBaseUrl: string
-): string {
-  const bannerUrl = `${assetBaseUrl}/christmas/header-banner.jpg`;
-
+function buildIllustratedHeader(title: string, subtitle: string): string {
   return `
     <tr>
       <td style="background-color:#174234;padding:0;line-height:0;font-size:0;">
-        <img src="${escapeHtml(
-          bannerUrl
-        )}" alt="Decoración navideña" width="560" style="display:block;width:100%;max-height:175px;object-fit:cover;object-position:top center;border:0;" />
+        <img src="cid:${CID_HEADER}" alt="Decoración navideña" width="560" style="display:block;width:100%;height:auto;border:0;" />
       </td>
     </tr>
     <tr>
@@ -169,7 +188,6 @@ export function buildSecretLinkEmail({
   revealUrl,
   event,
   template,
-  baseUrl,
 }: {
   giverName: string;
   revealUrl: string;
@@ -180,8 +198,6 @@ export function buildSecretLinkEmail({
   const title = event.title.trim() || "Amigo Invisible";
   const vars = { nombre: giverName, evento: title };
   const resolved = resolveEmailTemplate("secret-link", template);
-  const assetBaseUrl = resolveAssetBaseUrl(baseUrl);
-  const envelopeImgUrl = `${assetBaseUrl}/christmas/secret-envelope.jpg`;
 
   const subject = interpolateEmailText(resolved.subject, vars);
   const subtitle = interpolateEmailText(resolved.subtitle, vars);
@@ -209,7 +225,7 @@ export function buildSecretLinkEmail({
 <head><meta charset="utf-8" /></head>
 <body style="margin:0;padding:24px 14px;background-color:#ede7dc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:22px;overflow:hidden;border:1px solid #dfd2bc;box-shadow:0 12px 36px rgba(19,60,46,0.12);">
-    ${buildIllustratedHeader(title, subtitle, assetBaseUrl)}
+    ${buildIllustratedHeader(title, subtitle)}
     <tr>
       <td style="padding:30px 28px 24px;background:#ffffff;">
         <p style="margin:0 0 12px;color:#111827;font-size:18px;font-weight:700;">${renderHtmlText(
@@ -220,9 +236,7 @@ export function buildSecretLinkEmail({
         )}</p>
 
         <div style="margin:24px 0;padding:22px 20px 26px;background:#fffdf9;border:1px solid #e7dbc7;border-radius:18px;text-align:center;">
-          <img src="${escapeHtml(
-            envelopeImgUrl
-          )}" alt="Sobre navideño lacrado" width="190" style="display:block;width:190px;max-width:100%;height:auto;margin:0 auto 18px;border:0;border-radius:12px;" />
+          <img src="cid:${CID_ENVELOPE}" alt="Sobre navideño lacrado" width="190" style="display:block;width:190px;max-width:100%;height:auto;margin:0 auto 18px;border:0;border-radius:12px;" />
           <a href="${escapeHtml(
             revealUrl
           )}" style="display:inline-block;background:#b91c1c;color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:15px 32px;border-radius:999px;border:2px solid #e8c77b;box-shadow:0 6px 18px rgba(185,28,28,0.28);">
@@ -258,7 +272,12 @@ export function buildSecretLinkEmail({
     .filter(Boolean)
     .join("\n");
 
-  return { subject, html, text };
+  const attachments: Mail.Attachment[] = [
+    getInlineAttachment("header"),
+    getInlineAttachment("envelope"),
+  ];
+
+  return { subject, html, text, attachments };
 }
 
 export function buildDirectEmail({
@@ -266,7 +285,6 @@ export function buildDirectEmail({
   receiverName,
   event,
   template,
-  baseUrl,
 }: {
   giverName: string;
   receiverName: string;
@@ -277,8 +295,6 @@ export function buildDirectEmail({
   const title = event.title.trim() || "Amigo Invisible";
   const vars = { nombre: giverName, evento: title };
   const resolved = resolveEmailTemplate("direct", template);
-  const assetBaseUrl = resolveAssetBaseUrl(baseUrl);
-  const giftsImgUrl = `${assetBaseUrl}/christmas/gifts-garland.jpg`;
 
   const subject = interpolateEmailText(resolved.subject, vars);
   const subtitle = interpolateEmailText(resolved.subtitle, vars);
@@ -298,7 +314,7 @@ export function buildDirectEmail({
 <head><meta charset="utf-8" /></head>
 <body style="margin:0;padding:24px 14px;background-color:#ede7dc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:22px;overflow:hidden;border:1px solid #dfd2bc;box-shadow:0 12px 36px rgba(19,60,46,0.12);">
-    ${buildIllustratedHeader(title, subtitle, assetBaseUrl)}
+    ${buildIllustratedHeader(title, subtitle)}
     <tr>
       <td style="padding:30px 28px 24px;background:#ffffff;">
         <p style="margin:0 0 12px;color:#111827;font-size:18px;font-weight:700;">${renderHtmlText(
@@ -309,9 +325,7 @@ export function buildDirectEmail({
         )}</p>
 
         <div style="margin:22px 0;padding:20px 20px 26px;background:#fffdf9;border:2px dashed #c89b3c;border-radius:18px;text-align:center;">
-          <img src="${escapeHtml(
-            giftsImgUrl
-          )}" alt="Regalos de Navidad" width="320" style="display:block;width:320px;max-width:100%;height:auto;margin:0 auto 14px;border:0;border-radius:12px;" />
+          <img src="cid:${CID_GIFTS}" alt="Regalos de Navidad" width="320" style="display:block;width:320px;max-width:100%;height:auto;margin:0 auto 14px;border:0;border-radius:12px;" />
           <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.16em;color:#991b1b;font-weight:700;margin-bottom:6px;">Tu amigo invisible es</div>
           <div style="font-family:Georgia,'Times New Roman',serif;font-size:32px;font-weight:700;color:#133c2e;letter-spacing:-0.01em;">${renderHtmlText(
             receiverName
@@ -345,5 +359,10 @@ export function buildDirectEmail({
     .filter(Boolean)
     .join("\n");
 
-  return { subject, html, text };
+  const attachments: Mail.Attachment[] = [
+    getInlineAttachment("header"),
+    getInlineAttachment("gifts"),
+  ];
+
+  return { subject, html, text, attachments };
 }

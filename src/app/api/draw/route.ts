@@ -216,6 +216,7 @@ export async function POST(req: NextRequest) {
             subject: emailContent.subject,
             html: emailContent.html,
             text: emailContent.text,
+            attachments: emailContent.attachments,
           });
 
           sentRecipients.push(giver.email);
