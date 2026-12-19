@@ -2,6 +2,8 @@ import nodemailer from "nodemailer";
 import { interpolateEmailText, resolveEmailTemplate } from "./email-defaults";
 import type { EmailTemplate, EventDetails } from "./types";
 
+const COUNTRY_FLAG_REGEX = /[\u{1F1E6}-\u{1F1FF}]{2}/gu;
+
 export function escapeHtml(str: string): string {
   return str
     .replace(/&/g, "&amp;")
@@ -11,8 +13,21 @@ export function escapeHtml(str: string): string {
     .replace(/'/g, "&#39;");
 }
 
+function replaceFlagsWithImg(escapedHtml: string): string {
+  return escapedHtml.replace(COUNTRY_FLAG_REGEX, (flag) => {
+    const codePoints = Array.from(flag)
+      .map((ch) => ch.codePointAt(0)!.toString(16))
+      .join("-");
+    return `<img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/${codePoints}.png" alt="${flag}" width="18" height="18" style="display:inline-block;width:1.1em;height:1.1em;vertical-align:-0.2em;border:0;" />`;
+  });
+}
+
+function renderHtmlText(str: string): string {
+  return replaceFlagsWithImg(escapeHtml(str));
+}
+
 function escapeMultilineHtml(str: string): string {
-  return escapeHtml(str).replace(/\n/g, "<br/>");
+  return replaceFlagsWithImg(escapeHtml(str)).replace(/\n/g, "<br/>");
 }
 
 export function getGmailConfig() {
@@ -63,21 +78,21 @@ function buildEventDetailsRows(event: EventDetails): string {
 
   if (event.budget.trim()) {
     rows.push(
-      `<tr><td style="padding:6px 0;color:#6b7280;font-size:14px;">Presupuesto sugerido</td><td style="padding:6px 0;color:#111827;font-size:14px;font-weight:600;text-align:right;">${escapeHtml(
+      `<tr><td style="padding:6px 0;color:#6b7280;font-size:14px;">Presupuesto sugerido</td><td style="padding:6px 0;color:#111827;font-size:14px;font-weight:600;text-align:right;">${renderHtmlText(
         event.budget.trim()
       )}</td></tr>`
     );
   }
   if (event.eventDate.trim()) {
     rows.push(
-      `<tr><td style="padding:6px 0;color:#6b7280;font-size:14px;">Fecha del intercambio</td><td style="padding:6px 0;color:#111827;font-size:14px;font-weight:600;text-align:right;">${escapeHtml(
+      `<tr><td style="padding:6px 0;color:#6b7280;font-size:14px;">Fecha del intercambio</td><td style="padding:6px 0;color:#111827;font-size:14px;font-weight:600;text-align:right;">${renderHtmlText(
         event.eventDate.trim()
       )}</td></tr>`
     );
   }
   if (event.location.trim()) {
     rows.push(
-      `<tr><td style="padding:6px 0;color:#6b7280;font-size:14px;">Lugar</td><td style="padding:6px 0;color:#111827;font-size:14px;font-weight:600;text-align:right;">${escapeHtml(
+      `<tr><td style="padding:6px 0;color:#6b7280;font-size:14px;">Lugar</td><td style="padding:6px 0;color:#111827;font-size:14px;font-weight:600;text-align:right;">${renderHtmlText(
         event.location.trim()
       )}</td></tr>`
     );
@@ -129,17 +144,17 @@ export function buildSecretLinkEmail({
     <tr>
       <td style="background:linear-gradient(135deg,#133c2e 0%,#1d5a45 100%);padding:32px 28px;text-align:center;">
         <div style="font-size:40px;line-height:1;">🎁</div>
-        <h1 style="margin:12px 0 4px;color:#fdfaf4;font-size:24px;font-weight:700;letter-spacing:-0.02em;">${escapeHtml(
+        <h1 style="margin:12px 0 4px;color:#fdfaf4;font-size:24px;font-weight:700;letter-spacing:-0.02em;">${renderHtmlText(
           title
         )}</h1>
-        <p style="margin:0;color:#b7d8c9;font-size:14px;">${escapeHtml(
+        <p style="margin:0;color:#b7d8c9;font-size:14px;">${renderHtmlText(
           subtitle
         )}</p>
       </td>
     </tr>
     <tr>
       <td style="padding:32px 28px;">
-        <p style="margin:0 0 12px;color:#111827;font-size:17px;font-weight:700;">${escapeHtml(
+        <p style="margin:0 0 12px;color:#111827;font-size:17px;font-weight:700;">${renderHtmlText(
           greeting
         )}</p>
         <p style="margin:0 0 24px;color:#4b5563;font-size:15px;line-height:1.6;">${escapeMultilineHtml(
@@ -150,7 +165,7 @@ export function buildSecretLinkEmail({
           <a href="${escapeHtml(
             revealUrl
           )}" style="display:inline-block;background:#b91c1c;color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:15px 30px;border-radius:999px;box-shadow:0 4px 14px rgba(185,28,28,0.3);">
-            ${escapeHtml(buttonText)}
+            ${renderHtmlText(buttonText)}
           </a>
         </div>
 
@@ -228,17 +243,17 @@ export function buildDirectEmail({
     <tr>
       <td style="background:linear-gradient(135deg,#133c2e 0%,#1d5a45 100%);padding:32px 28px;text-align:center;">
         <div style="font-size:40px;line-height:1;">🎁</div>
-        <h1 style="margin:12px 0 4px;color:#fdfaf4;font-size:24px;font-weight:700;letter-spacing:-0.02em;">${escapeHtml(
+        <h1 style="margin:12px 0 4px;color:#fdfaf4;font-size:24px;font-weight:700;letter-spacing:-0.02em;">${renderHtmlText(
           title
         )}</h1>
-        <p style="margin:0;color:#b7d8c9;font-size:14px;">${escapeHtml(
+        <p style="margin:0;color:#b7d8c9;font-size:14px;">${renderHtmlText(
           subtitle
         )}</p>
       </td>
     </tr>
     <tr>
       <td style="padding:32px 28px;">
-        <p style="margin:0 0 12px;color:#111827;font-size:17px;font-weight:700;">${escapeHtml(
+        <p style="margin:0 0 12px;color:#111827;font-size:17px;font-weight:700;">${renderHtmlText(
           greeting
         )}</p>
         <p style="margin:0 0 20px;color:#4b5563;font-size:15px;line-height:1.6;">${escapeMultilineHtml(
@@ -247,7 +262,7 @@ export function buildDirectEmail({
 
         <div style="margin:24px 0;padding:24px;background:linear-gradient(135deg,#fef2f2 0%,#fffbeb 100%);border:2px dashed #dc2626;border-radius:16px;text-align:center;">
           <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.12em;color:#991b1b;font-weight:700;margin-bottom:6px;">Tu amigo invisible es</div>
-          <div style="font-size:28px;font-weight:800;color:#111827;letter-spacing:-0.02em;">${escapeHtml(
+          <div style="font-size:28px;font-weight:800;color:#111827;letter-spacing:-0.02em;">${renderHtmlText(
             receiverName
           )}</div>
         </div>

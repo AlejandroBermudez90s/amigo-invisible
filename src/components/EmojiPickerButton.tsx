@@ -68,6 +68,27 @@ const EMOJI_CATEGORIES = [
     ],
   },
   {
+    label: "Banderas",
+    emojis: [
+      "🇪🇨",
+      "🇪🇸",
+      "🇲🇦",
+      "🇨🇴",
+      "🇻🇪",
+      "🇦🇷",
+      "🇲🇽",
+      "🇵🇪",
+      "🇨🇱",
+      "🇺🇾",
+      "🇩🇴",
+      "🇵🇷",
+      "🇧🇷",
+      "🇫🇷",
+      "🇮🇹",
+      "🇺🇸",
+    ],
+  },
+  {
     label: "Varios",
     emojis: [
       "🐶",
@@ -147,7 +168,7 @@ export function EmojiPickerButton({
 
       {open && (
         <div
-          className={`absolute z-40 mt-2 top-full w-64 rounded-2xl bg-white border border-[#dfd5c5] shadow-xl p-2.5 ${
+          className={`absolute z-40 mt-2 top-full w-72 rounded-2xl bg-white border border-[#dfd5c5] shadow-xl p-2.5 ${
             align === "right" ? "right-0" : "left-0"
           }`}
         >
