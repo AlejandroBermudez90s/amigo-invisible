@@ -21,6 +21,7 @@ import {
 import { DEFAULT_EMAIL_TEMPLATES } from "@/lib/email-defaults";
 import { parseBulkParticipants } from "@/lib/parse-participants";
 import { EmailEditorPreview } from "@/components/EmailEditorPreview";
+import { EmojiPickerButton } from "@/components/EmojiPickerButton";
 import {
   FAMILY_COLOR_ORDER,
   FAMILY_COLOR_STYLES,
@@ -50,6 +51,11 @@ interface DrawResult {
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function appendEmoji(text: string, emoji: string): string {
+  const trimmed = text.trimEnd();
+  return trimmed ? `${trimmed} ${emoji}` : emoji;
+}
 
 export function SecretSantaApp({
   initialConfig,
@@ -614,15 +620,23 @@ export function SecretSantaApp({
             onSubmit={handleAddParticipant}
             className="grid grid-cols-1 sm:grid-cols-12 gap-3 mb-4"
           >
-            <input
-              type="text"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="Nombre (ej. Ana García)"
+            <div
               className={`${
                 families.length > 0 ? "sm:col-span-4" : "sm:col-span-5"
-              } rounded-xl bg-[#faf7f2] border border-[#dfd5c5] px-4 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#133c2e]/25 focus:border-[#133c2e]`}
-            />
+              } flex items-center rounded-xl bg-[#faf7f2] border border-[#dfd5c5] pr-1.5 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#133c2e]/25 focus-within:border-[#133c2e]`}
+            >
+              <input
+                type="text"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="Nombre (ej. Ana 🎄)"
+                className="w-full bg-transparent px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none"
+              />
+              <EmojiPickerButton
+                onSelect={(emoji) => setNewName((prev) => appendEmoji(prev, emoji))}
+                ariaLabel="Añadir emoji al nombre"
+              />
+            </div>
             <input
               type="email"
               value={newEmail}
@@ -673,7 +687,7 @@ export function SecretSantaApp({
               </p>
             </div>
           ) : (
-            <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+            <div className="space-y-2">
               {participants.map((p, idx) => {
                 const fam = p.familyId ? familyMap.get(p.familyId) : undefined;
                 const famStyle = fam
@@ -688,7 +702,7 @@ export function SecretSantaApp({
                     <div
                       className={`${
                         families.length > 0 ? "sm:col-span-4" : "sm:col-span-5"
-                      } flex items-center gap-2`}
+                      } flex items-center gap-1.5`}
                     >
                       <span className="w-6 h-6 rounded-full bg-[#133c2e]/10 text-[#133c2e] text-xs font-bold flex items-center justify-center shrink-0">
                         {idx + 1}
@@ -700,7 +714,19 @@ export function SecretSantaApp({
                           handleUpdateParticipant(p.id, "name", e.target.value)
                         }
                         aria-label={`Nombre del participante ${idx + 1}`}
-                        className="w-full bg-transparent text-sm font-medium text-stone-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#133c2e] rounded-lg px-2 py-1"
+                        className="w-full min-w-0 bg-transparent text-sm font-medium text-stone-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#133c2e] rounded-lg px-2 py-1"
+                      />
+                      <EmojiPickerButton
+                        compact
+                        align="left"
+                        onSelect={(emoji) =>
+                          handleUpdateParticipant(
+                            p.id,
+                            "name",
+                            appendEmoji(p.name, emoji)
+                          )
+                        }
+                        ariaLabel={`Añadir emoji al nombre de ${p.name}`}
                       />
                     </div>
                     <div
@@ -798,15 +824,26 @@ export function SecretSantaApp({
               <label className="block text-xs font-semibold text-stone-600 mb-1.5">
                 Nombre del evento
               </label>
-              <input
-                type="text"
-                value={event.title}
-                onChange={(e) =>
-                  setEvent((prev) => ({ ...prev, title: e.target.value }))
-                }
-                placeholder="Amigo Invisible 2026"
-                className="w-full rounded-xl bg-[#faf7f2] border border-[#dfd5c5] px-4 py-2.5 text-sm text-stone-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#133c2e]/25"
-              />
+              <div className="flex items-center rounded-xl bg-[#faf7f2] border border-[#dfd5c5] pr-1.5 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#133c2e]/25">
+                <input
+                  type="text"
+                  value={event.title}
+                  onChange={(e) =>
+                    setEvent((prev) => ({ ...prev, title: e.target.value }))
+                  }
+                  placeholder="Amigo Invisible 2026 🎄"
+                  className="w-full bg-transparent px-4 py-2.5 text-sm text-stone-900 focus:outline-none"
+                />
+                <EmojiPickerButton
+                  onSelect={(emoji) =>
+                    setEvent((prev) => ({
+                      ...prev,
+                      title: appendEmoji(prev.title, emoji),
+                    }))
+                  }
+                  ariaLabel="Añadir emoji al nombre del evento"
+                />
+              </div>
             </div>
 
             <div>

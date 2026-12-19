@@ -127,7 +127,7 @@ export async function POST(req: NextRequest) {
     const transporter = createGmailTransporter();
     try {
       await transporter.sendMail({
-        from: `"${config.senderName}" <${config.user}>`,
+        from: { name: config.senderName, address: config.user },
         to: email,
         subject: `[PRUEBA] ${emailContent.subject}`,
         html: emailContent.html,

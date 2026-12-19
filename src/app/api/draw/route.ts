@@ -209,8 +209,8 @@ export async function POST(req: NextRequest) {
           }
 
           await transporter.sendMail({
-            from: `"${config.senderName}" <${config.user}>`,
-            to: `"${giver.name.replace(/"/g, "")}" <${giver.email}>`,
+            from: { name: config.senderName, address: config.user },
+            to: { name: giver.name, address: giver.email },
             subject: emailContent.subject,
             html: emailContent.html,
             text: emailContent.text,
