@@ -9,7 +9,7 @@ import {
   createGmailTransporter,
   getGmailConfig,
 } from "@/lib/mailer";
-import type { DrawRequest, Participant } from "@/lib/types";
+import type { DrawRequest, FamilyGroup, Participant } from "@/lib/types";
 
 export const maxDuration = 60;
 
@@ -69,6 +69,7 @@ export async function POST(req: NextRequest) {
       id: String(p.id || "").trim(),
       name: String(p.name || "").trim(),
       email: String(p.email || "").trim().toLowerCase(),
+      familyId: p.familyId ? String(p.familyId).trim() : null,
     }));
 
     if (participants.length < 3) {
@@ -132,6 +133,14 @@ export async function POST(req: NextRequest) {
     }
 
     const exclusions = Array.isArray(body.exclusions) ? body.exclusions : [];
+    const families: FamilyGroup[] = Array.isArray(body.families)
+      ? body.families.map((f) => ({
+          id: String(f.id || "").trim(),
+          name: String(f.name || "").trim(),
+          color: f.color || "emerald",
+          blockInternal: Boolean(f.blockInternal),
+        }))
+      : [];
     const event = {
       title: String(body.event?.title || "Amigo Invisible").trim(),
       budget: String(body.event?.budget || "").trim(),
@@ -143,7 +152,7 @@ export async function POST(req: NextRequest) {
     // Compute pairings in memory ONLY — never logged, never stored, never returned
     let pairings;
     try {
-      pairings = generatePairings(participants, exclusions);
+      pairings = generatePairings(participants, exclusions, families);
     } catch (drawErr) {
       metric("draw.completed", 1, { outcome: "impossible_constraints", mode });
       return NextResponse.json(

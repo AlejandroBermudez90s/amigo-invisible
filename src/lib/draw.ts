@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import type { Exclusion, Participant } from "./types";
+import type { Exclusion, FamilyGroup, Participant } from "./types";
 
 export interface Pairing {
   giver: Participant;
@@ -18,12 +18,14 @@ function secureShuffle<T>(items: T[]): T[] {
 /**
  * Generates a cryptographically random Secret Santa assignment respecting:
  * - No participant gets themselves
- * - All directed and mutual exclusions are respected
+ * - All active family internal restrictions (members of the same family cannot get each other)
+ * - All directed and mutual individual exclusions
  * - Every participant gives once and receives once
  */
 export function generatePairings(
   participants: Participant[],
-  exclusions: Exclusion[]
+  exclusions: Exclusion[],
+  families: FamilyGroup[] = []
 ): Pairing[] {
   if (participants.length < 3) {
     throw new Error("Se necesitan al menos 3 participantes para hacer un sorteo.");
@@ -34,6 +36,42 @@ export function generatePairings(
     forbidden.set(p.id, new Set([p.id]));
   }
 
+  // Apply family-level restrictions (no internal matches within blocked families)
+  const blockedFamilies = new Map<string, FamilyGroup>();
+  for (const fam of families) {
+    if (fam.blockInternal) {
+      blockedFamilies.set(fam.id, fam);
+    }
+  }
+
+  if (blockedFamilies.size > 0) {
+    const membersByFamily = new Map<string, Participant[]>();
+    for (const p of participants) {
+      if (p.familyId && blockedFamilies.has(p.familyId)) {
+        const list = membersByFamily.get(p.familyId) ?? [];
+        list.push(p);
+        membersByFamily.set(p.familyId, list);
+      }
+    }
+
+    for (const [familyId, members] of membersByFamily.entries()) {
+      if (members.length > Math.floor(participants.length / 2)) {
+        const famName = blockedFamilies.get(familyId)?.name || "una familia";
+        throw new Error(
+          `La familia «${famName}» tiene ${members.length} de los ${participants.length} participantes con restricción interna activada. Para que no se regalen entre sí, ninguna familia restringida puede superar la mitad del grupo.`
+        );
+      }
+
+      for (const a of members) {
+        const blockedSet = forbidden.get(a.id)!;
+        for (const b of members) {
+          blockedSet.add(b.id);
+        }
+      }
+    }
+  }
+
+  // Apply individual exclusions
   for (const ex of exclusions) {
     if (forbidden.has(ex.fromId)) {
       forbidden.get(ex.fromId)!.add(ex.toId);
@@ -50,7 +88,7 @@ export function generatePairings(
     const allowed = participants.filter((p) => !blocked.has(p.id));
     if (allowed.length === 0) {
       throw new Error(
-        `${giver.name} no tiene ninguna persona disponible a la que regalar debido a las exclusiones.`
+        `${giver.name} no tiene ninguna persona disponible a la que regalar debido a las restricciones de familia o exclusiones.`
       );
     }
     candidatesByGiver.set(giver.id, secureShuffle(allowed));
@@ -98,7 +136,7 @@ export function generatePairings(
   const solved = backtrack(0);
   if (!solved) {
     throw new Error(
-      "No es posible realizar un sorteo válido con las exclusiones actuales. Prueba a quitar alguna restricción."
+      "No es posible realizar un sorteo válido con las restricciones de familias y exclusiones actuales. Prueba a desactivar alguna restricción."
     );
   }
 

@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import {
   AlertCircle,
-  Ban,
   CheckCircle2,
   ClipboardPaste,
   EyeOff,
@@ -12,23 +11,27 @@ import {
   Loader2,
   Mail,
   MailCheck,
-  Plus,
   Send,
   ShieldCheck,
   Sparkles,
   Trash2,
   UserPlus,
   Users,
-  X,
 } from "lucide-react";
 import { DEFAULT_EMAIL_TEMPLATES } from "@/lib/email-defaults";
 import { parseBulkParticipants } from "@/lib/parse-participants";
 import { EmailEditorPreview } from "@/components/EmailEditorPreview";
+import {
+  FAMILY_COLOR_ORDER,
+  FAMILY_COLOR_STYLES,
+  FamilyManager,
+} from "@/components/FamilyManager";
 import type {
   DeliveryMode,
   EmailTemplate,
   EventDetails,
   Exclusion,
+  FamilyGroup,
   Participant,
 } from "@/lib/types";
 
@@ -56,6 +59,7 @@ export function SecretSantaApp({
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
+  const [newFamilyId, setNewFamilyId] = useState<string>("");
   const [addError, setAddError] = useState<string | null>(null);
 
   // Bulk import
@@ -63,11 +67,9 @@ export function SecretSantaApp({
   const [bulkText, setBulkText] = useState("");
   const [bulkFeedback, setBulkFeedback] = useState<string | null>(null);
 
-  // Exclusions
+  // Families & individual exclusions
+  const [families, setFamilies] = useState<FamilyGroup[]>([]);
   const [exclusions, setExclusions] = useState<Exclusion[]>([]);
-  const [exFrom, setExFrom] = useState("");
-  const [exTo, setExTo] = useState("");
-  const [exMutual, setExMutual] = useState(true);
 
   // Event details
   const [event, setEvent] = useState<EventDetails>({
@@ -134,11 +136,21 @@ export function SecretSantaApp({
   const [drawError, setDrawError] = useState<string | null>(null);
   const [drawResult, setDrawResult] = useState<DrawResult | null>(null);
 
-  const participantMap = useMemo(() => {
-    const map = new Map<string, Participant>();
-    for (const p of participants) map.set(p.id, p);
+  const familyMap = useMemo(() => {
+    const map = new Map<string, FamilyGroup>();
+    for (const f of families) map.set(f.id, f);
     return map;
-  }, [participants]);
+  }, [families]);
+
+  const activeRestrictedFamiliesCount = useMemo(
+    () =>
+      families.filter(
+        (f) =>
+          f.blockInternal &&
+          participants.filter((p) => p.familyId === f.id).length >= 2
+      ).length,
+    [families, participants]
+  );
 
   const validationIssues = useMemo(() => {
     const issues: string[] = [];
@@ -159,11 +171,22 @@ export function SecretSantaApp({
       }
       emails.add(cleanEmail);
     }
+    if (participants.length >= 3) {
+      for (const fam of families) {
+        if (!fam.blockInternal) continue;
+        const count = participants.filter((p) => p.familyId === fam.id).length;
+        if (count > Math.floor(participants.length / 2)) {
+          issues.push(
+            `La familia «${fam.name}» tiene ${count} de ${participants.length} participantes y supera la mitad del grupo.`
+          );
+        }
+      }
+    }
     if (initialConfig.requiresPassword && !organizerPassword.trim()) {
       issues.push("Introduce la contraseña de organizador.");
     }
     return issues;
-  }, [participants, initialConfig.requiresPassword, organizerPassword]);
+  }, [participants, families, initialConfig.requiresPassword, organizerPassword]);
 
   function handleAddParticipant(e: React.FormEvent) {
     e.preventDefault();
@@ -187,7 +210,12 @@ export function SecretSantaApp({
 
     setParticipants((prev) => [
       ...prev,
-      { id: crypto.randomUUID(), name, email },
+      {
+        id: crypto.randomUUID(),
+        name,
+        email,
+        familyId: newFamilyId || null,
+      },
     ]);
     setNewName("");
     setNewEmail("");
@@ -238,16 +266,63 @@ export function SecretSantaApp({
     setExclusions((prev) =>
       prev.filter((ex) => ex.fromId !== id && ex.toId !== id)
     );
-    if (exFrom === id) setExFrom("");
-    if (exTo === id) setExTo("");
   }
 
-  function handleAddExclusion() {
-    if (!exFrom || !exTo || exFrom === exTo) return;
+  function handleCreateFamily(name: string) {
+    const nextColor =
+      FAMILY_COLOR_ORDER[families.length % FAMILY_COLOR_ORDER.length];
+    setFamilies((prev) => [
+      ...prev,
+      {
+        id: crypto.randomUUID(),
+        name,
+        color: nextColor,
+        blockInternal: true,
+      },
+    ]);
+  }
+
+  function handleRenameFamily(id: string, name: string) {
+    setFamilies((prev) =>
+      prev.map((f) => (f.id === id ? { ...f, name } : f))
+    );
+  }
+
+  function handleToggleFamilyBlock(id: string) {
+    setFamilies((prev) =>
+      prev.map((f) =>
+        f.id === id ? { ...f, blockInternal: !f.blockInternal } : f
+      )
+    );
+  }
+
+  function handleSetAllFamiliesBlock(blocked: boolean) {
+    setFamilies((prev) => prev.map((f) => ({ ...f, blockInternal: blocked })));
+  }
+
+  function handleDeleteFamily(id: string) {
+    setFamilies((prev) => prev.filter((f) => f.id !== id));
+    setParticipants((prev) =>
+      prev.map((p) => (p.familyId === id ? { ...p, familyId: null } : p))
+    );
+    if (newFamilyId === id) setNewFamilyId("");
+  }
+
+  function handleAssignParticipantFamily(
+    participantId: string,
+    familyId: string | null
+  ) {
+    setParticipants((prev) =>
+      prev.map((p) => (p.id === participantId ? { ...p, familyId } : p))
+    );
+  }
+
+  function handleAddExclusion(fromId: string, toId: string, mutual: boolean) {
+    if (!fromId || !toId || fromId === toId) return;
     const exists = exclusions.some(
       (ex) =>
-        (ex.fromId === exFrom && ex.toId === exTo) ||
-        (ex.mutual && ex.fromId === exTo && ex.toId === exFrom)
+        (ex.fromId === fromId && ex.toId === toId) ||
+        (ex.mutual && ex.fromId === toId && ex.toId === fromId)
     );
     if (exists) return;
 
@@ -255,13 +330,11 @@ export function SecretSantaApp({
       ...prev,
       {
         id: crypto.randomUUID(),
-        fromId: exFrom,
-        toId: exTo,
-        mutual: exMutual,
+        fromId,
+        toId,
+        mutual,
       },
     ]);
-    setExFrom("");
-    setExTo("");
   }
 
   function handleRemoveExclusion(id: string) {
@@ -318,6 +391,7 @@ export function SecretSantaApp({
         body: JSON.stringify({
           participants,
           exclusions,
+          families,
           event,
           mode,
           emailTemplate,
@@ -545,15 +619,34 @@ export function SecretSantaApp({
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="Nombre (ej. Ana García)"
-              className="sm:col-span-5 rounded-xl bg-[#faf7f2] border border-[#dfd5c5] px-4 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#133c2e]/25 focus:border-[#133c2e]"
+              className={`${
+                families.length > 0 ? "sm:col-span-4" : "sm:col-span-5"
+              } rounded-xl bg-[#faf7f2] border border-[#dfd5c5] px-4 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#133c2e]/25 focus:border-[#133c2e]`}
             />
             <input
               type="email"
               value={newEmail}
               onChange={(e) => setNewEmail(e.target.value)}
               placeholder="Correo electrónico"
-              className="sm:col-span-5 rounded-xl bg-[#faf7f2] border border-[#dfd5c5] px-4 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#133c2e]/25 focus:border-[#133c2e]"
+              className={`${
+                families.length > 0 ? "sm:col-span-4" : "sm:col-span-5"
+              } rounded-xl bg-[#faf7f2] border border-[#dfd5c5] px-4 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#133c2e]/25 focus:border-[#133c2e]`}
             />
+            {families.length > 0 && (
+              <select
+                value={newFamilyId}
+                onChange={(e) => setNewFamilyId(e.target.value)}
+                aria-label="Familia del nuevo participante"
+                className="sm:col-span-2 rounded-xl bg-[#faf7f2] border border-[#dfd5c5] px-3 py-2.5 text-xs sm:text-sm text-stone-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#133c2e]/25"
+              >
+                <option value="">Sin familia</option>
+                {families.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            )}
             <button
               type="submit"
               className="sm:col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#133c2e] hover:bg-[#1b523f] text-white text-sm font-semibold px-4 py-2.5 transition-colors cursor-pointer"
@@ -581,156 +674,108 @@ export function SecretSantaApp({
             </div>
           ) : (
             <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-              {participants.map((p, idx) => (
-                <div
-                  key={p.id}
-                  className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center rounded-xl bg-[#faf7f2] border border-[#ece3d5] px-3 py-2"
-                >
-                  <div className="sm:col-span-5 flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-[#133c2e]/10 text-[#133c2e] text-xs font-bold flex items-center justify-center shrink-0">
-                      {idx + 1}
-                    </span>
-                    <input
-                      type="text"
-                      value={p.name}
-                      onChange={(e) =>
-                        handleUpdateParticipant(p.id, "name", e.target.value)
-                      }
-                      aria-label={`Nombre del participante ${idx + 1}`}
-                      className="w-full bg-transparent text-sm font-medium text-stone-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#133c2e] rounded-lg px-2 py-1"
-                    />
-                  </div>
-                  <div className="sm:col-span-6">
-                    <input
-                      type="email"
-                      value={p.email}
-                      onChange={(e) =>
-                        handleUpdateParticipant(p.id, "email", e.target.value)
-                      }
-                      aria-label={`Correo de ${p.name}`}
-                      className="w-full bg-transparent text-sm text-stone-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#133c2e] rounded-lg px-2 py-1"
-                    />
-                  </div>
-                  <div className="sm:col-span-1 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveParticipant(p.id)}
-                      aria-label={`Eliminar a ${p.name}`}
-                      className="p-1.5 rounded-lg text-stone-400 hover:text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+              {participants.map((p, idx) => {
+                const fam = p.familyId ? familyMap.get(p.familyId) : undefined;
+                const famStyle = fam
+                  ? FAMILY_COLOR_STYLES[fam.color]
+                  : undefined;
 
-        {/* STEP 2: EXCLUSIONS */}
-        <section className="rounded-3xl bg-white border border-[#e6ddd0] shadow-[0_8px_30px_rgba(19,60,46,0.05)] p-6 sm:p-8">
-          <div className="flex items-center gap-3 mb-5">
-            <div className="w-10 h-10 rounded-2xl bg-[#133c2e]/10 text-[#133c2e] flex items-center justify-center font-serif font-bold text-lg">
-              2
-            </div>
-            <div>
-              <h2 className="font-serif text-xl sm:text-2xl font-bold text-stone-900">
-                Exclusiones{" "}
-                <span className="font-sans text-xs font-medium text-stone-400 uppercase tracking-wider ml-1">
-                  Opcional
-                </span>
-              </h2>
-              <p className="text-xs sm:text-sm text-stone-500">
-                Evita que parejas o familiares se regalen entre sí
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-            <select
-              value={exFrom}
-              onChange={(e) => setExFrom(e.target.value)}
-              disabled={participants.length < 2}
-              className="sm:col-span-4 rounded-xl bg-[#faf7f2] border border-[#dfd5c5] px-3.5 py-2.5 text-sm text-stone-900 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#133c2e]/25"
-            >
-              <option value="">Selecciona persona...</option>
-              {participants.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-
-            <div className="sm:col-span-2 text-center text-xs font-semibold text-stone-500 flex items-center justify-center gap-1">
-              <Ban className="w-3.5 h-3.5 text-red-700" />
-              no regala a
-            </div>
-
-            <select
-              value={exTo}
-              onChange={(e) => setExTo(e.target.value)}
-              disabled={participants.length < 2}
-              className="sm:col-span-4 rounded-xl bg-[#faf7f2] border border-[#dfd5c5] px-3.5 py-2.5 text-sm text-stone-900 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#133c2e]/25"
-            >
-              <option value="">Selecciona persona...</option>
-              {participants
-                .filter((p) => p.id !== exFrom)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-            </select>
-
-            <button
-              type="button"
-              onClick={handleAddExclusion}
-              disabled={!exFrom || !exTo || exFrom === exTo}
-              className="sm:col-span-2 inline-flex items-center justify-center gap-1 rounded-xl border border-[#133c2e] text-[#133c2e] hover:bg-[#133c2e] hover:text-white disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-[#133c2e] text-sm font-semibold px-3 py-2.5 transition-colors cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              Regla
-            </button>
-          </div>
-
-          <label className="mt-3 inline-flex items-center gap-2 text-xs text-stone-600 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={exMutual}
-              onChange={(e) => setExMutual(e.target.checked)}
-              className="rounded border-stone-300 text-[#133c2e] focus:ring-[#133c2e]"
-            />
-            Exclusión mutua (tampoco pueden regalarse al revés)
-          </label>
-
-          {exclusions.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-2">
-              {exclusions.map((ex) => {
-                const from = participantMap.get(ex.fromId);
-                const to = participantMap.get(ex.toId);
-                if (!from || !to) return null;
                 return (
-                  <span
-                    key={ex.id}
-                    className="inline-flex items-center gap-2 rounded-full bg-red-50 border border-red-200/80 px-3.5 py-1.5 text-xs font-medium text-red-900"
+                  <div
+                    key={p.id}
+                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center rounded-xl bg-[#faf7f2] border border-[#ece3d5] px-3 py-2"
                   >
-                    <span>
-                      {from.name} {ex.mutual ? "⇄" : "→"} {to.name}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveExclusion(ex.id)}
-                      className="text-red-500 hover:text-red-800 cursor-pointer"
-                      aria-label="Eliminar exclusión"
+                    <div
+                      className={`${
+                        families.length > 0 ? "sm:col-span-4" : "sm:col-span-5"
+                      } flex items-center gap-2`}
                     >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </span>
+                      <span className="w-6 h-6 rounded-full bg-[#133c2e]/10 text-[#133c2e] text-xs font-bold flex items-center justify-center shrink-0">
+                        {idx + 1}
+                      </span>
+                      <input
+                        type="text"
+                        value={p.name}
+                        onChange={(e) =>
+                          handleUpdateParticipant(p.id, "name", e.target.value)
+                        }
+                        aria-label={`Nombre del participante ${idx + 1}`}
+                        className="w-full bg-transparent text-sm font-medium text-stone-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#133c2e] rounded-lg px-2 py-1"
+                      />
+                    </div>
+                    <div
+                      className={
+                        families.length > 0 ? "sm:col-span-4" : "sm:col-span-6"
+                      }
+                    >
+                      <input
+                        type="email"
+                        value={p.email}
+                        onChange={(e) =>
+                          handleUpdateParticipant(p.id, "email", e.target.value)
+                        }
+                        aria-label={`Correo de ${p.name}`}
+                        className="w-full bg-transparent text-sm text-stone-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#133c2e] rounded-lg px-2 py-1"
+                      />
+                    </div>
+                    {families.length > 0 && (
+                      <div className="sm:col-span-3 flex items-center gap-1.5">
+                        {famStyle && (
+                          <span
+                            className={`w-2.5 h-2.5 rounded-full shrink-0 ${famStyle.dot}`}
+                          />
+                        )}
+                        <select
+                          value={p.familyId || ""}
+                          onChange={(e) =>
+                            handleAssignParticipantFamily(
+                              p.id,
+                              e.target.value || null
+                            )
+                          }
+                          aria-label={`Familia de ${p.name}`}
+                          className="w-full rounded-lg bg-white border border-[#dfd5c5] px-2 py-1 text-xs text-stone-700 focus:outline-none focus:ring-1 focus:ring-[#133c2e]"
+                        >
+                          <option value="">Sin familia</option>
+                          {families.map((f) => (
+                            <option key={f.id} value={f.id}>
+                              {f.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                    <div className="sm:col-span-1 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveParticipant(p.id)}
+                        aria-label={`Eliminar a ${p.name}`}
+                        className="p-1.5 rounded-lg text-stone-400 hover:text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
                 );
               })}
             </div>
           )}
         </section>
+
+        {/* STEP 2: FAMILIES & RESTRICTIONS */}
+        <FamilyManager
+          participants={participants}
+          families={families}
+          exclusions={exclusions}
+          onCreateFamily={handleCreateFamily}
+          onRenameFamily={handleRenameFamily}
+          onToggleFamilyBlock={handleToggleFamilyBlock}
+          onSetAllFamiliesBlock={handleSetAllFamiliesBlock}
+          onDeleteFamily={handleDeleteFamily}
+          onAssignParticipantFamily={handleAssignParticipantFamily}
+          onAddExclusion={handleAddExclusion}
+          onRemoveExclusion={handleRemoveExclusion}
+        />
 
         {/* STEP 3: EVENT DETAILS & PRIVACY */}
         <section className="rounded-3xl bg-white border border-[#e6ddd0] shadow-[0_8px_30px_rgba(19,60,46,0.05)] p-6 sm:p-8 space-y-6">
@@ -982,7 +1027,7 @@ export function SecretSantaApp({
             </div>
             <p className="text-xs sm:text-sm text-emerald-100/80 mt-0.5">
               {validationIssues.length === 0
-                ? `${participants.length} participantes · ${exclusions.length} exclusión(es) · Nadie verá los resultados.`
+                ? `${participants.length} participantes · ${activeRestrictedFamiliesCount} familia(s) restringida(s) · ${exclusions.length} exclusión(es) extra · Nadie verá los resultados.`
                 : validationIssues[0]}
             </p>
           </div>
