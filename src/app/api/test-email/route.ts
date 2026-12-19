@@ -8,7 +8,7 @@ import {
   createGmailTransporter,
   getGmailConfig,
 } from "@/lib/mailer";
-import type { DeliveryMode, EventDetails } from "@/lib/types";
+import type { DeliveryMode, EmailTemplate, EventDetails } from "@/lib/types";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -49,6 +49,7 @@ export async function POST(req: NextRequest) {
       organizerPassword?: string;
       mode?: DeliveryMode;
       event?: Partial<EventDetails>;
+      emailTemplate?: Partial<EmailTemplate>;
     };
 
     if (!checkPassword(body.organizerPassword)) {
@@ -108,9 +109,19 @@ export async function POST(req: NextRequest) {
         createdAt: new Date().toISOString(),
       });
       const revealUrl = `${getBaseUrl(req)}/revelar/${token}`;
-      emailContent = buildSecretLinkEmail({ giverName, revealUrl, event });
+      emailContent = buildSecretLinkEmail({
+        giverName,
+        revealUrl,
+        event,
+        template: body.emailTemplate,
+      });
     } else {
-      emailContent = buildDirectEmail({ giverName, receiverName, event });
+      emailContent = buildDirectEmail({
+        giverName,
+        receiverName,
+        event,
+        template: body.emailTemplate,
+      });
     }
 
     const transporter = createGmailTransporter();

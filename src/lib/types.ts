@@ -21,11 +21,21 @@ export interface EventDetails {
   customMessage: string;
 }
 
+export interface EmailTemplate {
+  subject: string;
+  subtitle: string;
+  greeting: string;
+  intro: string;
+  buttonText: string;
+  footer: string;
+}
+
 export interface DrawRequest {
   participants: Participant[];
   exclusions: Exclusion[];
   event: EventDetails;
   mode: DeliveryMode;
+  emailTemplate?: Partial<EmailTemplate>;
   organizerPassword?: string;
 }
 

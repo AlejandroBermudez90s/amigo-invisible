@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
-import type { EventDetails } from "./types";
+import { interpolateEmailText, resolveEmailTemplate } from "./email-defaults";
+import type { EmailTemplate, EventDetails } from "./types";
 
 export function escapeHtml(str: string): string {
   return str
@@ -8,6 +9,10 @@ export function escapeHtml(str: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function escapeMultilineHtml(str: string): string {
+  return escapeHtml(str).replace(/\n/g, "<br/>");
 }
 
 export function getGmailConfig() {
@@ -91,18 +96,28 @@ export function buildSecretLinkEmail({
   giverName,
   revealUrl,
   event,
+  template,
 }: {
   giverName: string;
   revealUrl: string;
   event: EventDetails;
+  template?: Partial<EmailTemplate>;
 }) {
   const title = event.title.trim() || "Amigo Invisible";
-  const subject = `🎁 ${title} — Tu sobre secreto ya está listo`;
+  const vars = { nombre: giverName, evento: title };
+  const resolved = resolveEmailTemplate("secret-link", template);
+
+  const subject = interpolateEmailText(resolved.subject, vars);
+  const subtitle = interpolateEmailText(resolved.subtitle, vars);
+  const greeting = interpolateEmailText(resolved.greeting, vars);
+  const intro = interpolateEmailText(resolved.intro, vars);
+  const buttonText = interpolateEmailText(resolved.buttonText, vars);
+  const footer = interpolateEmailText(resolved.footer, vars);
 
   const messageBlock = event.customMessage.trim()
-    ? `<p style="margin:16px 0 0;padding:14px 16px;background:#fef3c7;border-left:4px solid #d97706;border-radius:8px;color:#78350f;font-size:14px;line-height:1.5;">${escapeHtml(
+    ? `<p style="margin:16px 0 0;padding:14px 16px;background:#fef3c7;border-left:4px solid #d97706;border-radius:8px;color:#78350f;font-size:14px;line-height:1.5;">${escapeMultilineHtml(
         event.customMessage.trim()
-      ).replace(/\n/g, "<br/>")}</p>`
+      )}</p>`
     : "";
 
   const html = `
@@ -117,31 +132,36 @@ export function buildSecretLinkEmail({
         <h1 style="margin:12px 0 4px;color:#fdfaf4;font-size:24px;font-weight:700;letter-spacing:-0.02em;">${escapeHtml(
           title
         )}</h1>
-        <p style="margin:0;color:#b7d8c9;font-size:14px;">Sorteo oficial · Sobre confidencial</p>
+        <p style="margin:0;color:#b7d8c9;font-size:14px;">${escapeHtml(
+          subtitle
+        )}</p>
       </td>
     </tr>
     <tr>
       <td style="padding:32px 28px;">
-        <p style="margin:0 0 12px;color:#111827;font-size:17px;">¡Hola, <strong>${escapeHtml(
-          giverName
-        )}</strong>!</p>
-        <p style="margin:0 0 24px;color:#4b5563;font-size:15px;line-height:1.6;">
-          Ya se ha realizado el sorteo del Amigo Invisible. Para mantener el misterio al 100% (y que nadie pueda verlo por accidente), el nombre de la persona que te ha tocado está guardado dentro de tu sobre secreto personal.
-        </p>
+        <p style="margin:0 0 12px;color:#111827;font-size:17px;font-weight:700;">${escapeHtml(
+          greeting
+        )}</p>
+        <p style="margin:0 0 24px;color:#4b5563;font-size:15px;line-height:1.6;">${escapeMultilineHtml(
+          intro
+        )}</p>
 
         <div style="text-align:center;margin:28px 0;">
           <a href="${escapeHtml(
             revealUrl
           )}" style="display:inline-block;background:#b91c1c;color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:15px 30px;border-radius:999px;box-shadow:0 4px 14px rgba(185,28,28,0.3);">
-            ✨ Abrir mi sobre secreto
+            ${escapeHtml(buttonText)}
           </a>
         </div>
 
         ${buildEventDetailsRows(event)}
         ${messageBlock}
 
-        <p style="margin:24px 0 0;color:#9ca3af;font-size:12px;line-height:1.5;text-align:center;">
-          No compartas este enlace con nadie. Si el botón no funciona, copia y pega esta dirección en tu navegador:<br/>
+        <p style="margin:24px 0 0;color:#6b7280;font-size:13px;line-height:1.5;text-align:center;">
+          ${escapeMultilineHtml(footer)}
+        </p>
+        <p style="margin:14px 0 0;color:#9ca3af;font-size:11px;line-height:1.5;text-align:center;">
+          Si el botón no funciona, copia y pega este enlace en tu navegador:<br/>
           <span style="color:#6b7280;word-break:break-all;">${escapeHtml(
             revealUrl
           )}</span>
@@ -153,18 +173,18 @@ export function buildSecretLinkEmail({
 </html>`;
 
   const text = [
-    `¡Hola, ${giverName}!`,
+    greeting,
     "",
-    `Ya se ha realizado el sorteo de ${title}.`,
-    `Abre tu sobre secreto aquí para descubrir a quién te ha tocado regalar:`,
-    revealUrl,
+    intro,
+    "",
+    `${buttonText}: ${revealUrl}`,
     "",
     event.budget.trim() ? `Presupuesto: ${event.budget.trim()}` : "",
     event.eventDate.trim() ? `Fecha: ${event.eventDate.trim()}` : "",
     event.location.trim() ? `Lugar: ${event.location.trim()}` : "",
     event.customMessage.trim() ? `Nota: ${event.customMessage.trim()}` : "",
     "",
-    "¡Guarda bien el secreto!",
+    footer,
   ]
     .filter(Boolean)
     .join("\n");
@@ -176,18 +196,27 @@ export function buildDirectEmail({
   giverName,
   receiverName,
   event,
+  template,
 }: {
   giverName: string;
   receiverName: string;
   event: EventDetails;
+  template?: Partial<EmailTemplate>;
 }) {
   const title = event.title.trim() || "Amigo Invisible";
-  const subject = `🎁 ${title} — ¡Descubre a quién te ha tocado regalar!`;
+  const vars = { nombre: giverName, evento: title };
+  const resolved = resolveEmailTemplate("direct", template);
+
+  const subject = interpolateEmailText(resolved.subject, vars);
+  const subtitle = interpolateEmailText(resolved.subtitle, vars);
+  const greeting = interpolateEmailText(resolved.greeting, vars);
+  const intro = interpolateEmailText(resolved.intro, vars);
+  const footer = interpolateEmailText(resolved.footer, vars);
 
   const messageBlock = event.customMessage.trim()
-    ? `<p style="margin:16px 0 0;padding:14px 16px;background:#fef3c7;border-left:4px solid #d97706;border-radius:8px;color:#78350f;font-size:14px;line-height:1.5;">${escapeHtml(
+    ? `<p style="margin:16px 0 0;padding:14px 16px;background:#fef3c7;border-left:4px solid #d97706;border-radius:8px;color:#78350f;font-size:14px;line-height:1.5;">${escapeMultilineHtml(
         event.customMessage.trim()
-      ).replace(/\n/g, "<br/>")}</p>`
+      )}</p>`
     : "";
 
   const html = `
@@ -202,17 +231,19 @@ export function buildDirectEmail({
         <h1 style="margin:12px 0 4px;color:#fdfaf4;font-size:24px;font-weight:700;letter-spacing:-0.02em;">${escapeHtml(
           title
         )}</h1>
-        <p style="margin:0;color:#b7d8c9;font-size:14px;">Resultado confidencial del sorteo</p>
+        <p style="margin:0;color:#b7d8c9;font-size:14px;">${escapeHtml(
+          subtitle
+        )}</p>
       </td>
     </tr>
     <tr>
       <td style="padding:32px 28px;">
-        <p style="margin:0 0 12px;color:#111827;font-size:17px;">¡Hola, <strong>${escapeHtml(
-          giverName
-        )}</strong>!</p>
-        <p style="margin:0 0 20px;color:#4b5563;font-size:15px;line-height:1.6;">
-          Ya se ha celebrado el sorteo del Amigo Invisible. Este año te ha tocado hacerle un regalo a:
-        </p>
+        <p style="margin:0 0 12px;color:#111827;font-size:17px;font-weight:700;">${escapeHtml(
+          greeting
+        )}</p>
+        <p style="margin:0 0 20px;color:#4b5563;font-size:15px;line-height:1.6;">${escapeMultilineHtml(
+          intro
+        )}</p>
 
         <div style="margin:24px 0;padding:24px;background:linear-gradient(135deg,#fef2f2 0%,#fffbeb 100%);border:2px dashed #dc2626;border-radius:16px;text-align:center;">
           <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.12em;color:#991b1b;font-weight:700;margin-bottom:6px;">Tu amigo invisible es</div>
@@ -224,8 +255,8 @@ export function buildDirectEmail({
         ${buildEventDetailsRows(event)}
         ${messageBlock}
 
-        <p style="margin:24px 0 0;color:#9ca3af;font-size:12px;text-align:center;">
-          🤫 ¡Shhh! No le cuentes a nadie quién te ha tocado.
+        <p style="margin:24px 0 0;color:#6b7280;font-size:13px;line-height:1.5;text-align:center;">
+          ${escapeMultilineHtml(footer)}
         </p>
       </td>
     </tr>
@@ -234,48 +265,20 @@ export function buildDirectEmail({
 </html>`;
 
   const text = [
-    `¡Hola, ${giverName}!`,
+    greeting,
     "",
-    `Ya se ha realizado el sorteo de ${title}.`,
-    `Este año te ha tocado regalar a: ${receiverName}`,
+    intro,
+    `Tu amigo invisible es: ${receiverName}`,
     "",
     event.budget.trim() ? `Presupuesto: ${event.budget.trim()}` : "",
     event.eventDate.trim() ? `Fecha: ${event.eventDate.trim()}` : "",
     event.location.trim() ? `Lugar: ${event.location.trim()}` : "",
     event.customMessage.trim() ? `Nota: ${event.customMessage.trim()}` : "",
     "",
-    "¡Guarda bien el secreto!",
+    footer,
   ]
     .filter(Boolean)
     .join("\n");
 
-  return { subject, html, text };
-}
-
-export function buildTestEmail(senderEmail: string) {
-  const subject = "✅ Prueba de conexión — Amigo Invisible";
-  const html = `
-<!DOCTYPE html>
-<html lang="es">
-<head><meta charset="utf-8" /></head>
-<body style="margin:0;padding:24px;background-color:#f5f0e8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e6ddd0;">
-    <tr>
-      <td style="background:#133c2e;padding:24px;text-align:center;color:#fdfaf4;">
-        <h1 style="margin:0;font-size:20px;">✅ ¡Todo listo para el sorteo!</h1>
-      </td>
-    </tr>
-    <tr>
-      <td style="padding:24px;color:#374151;font-size:15px;line-height:1.6;">
-        <p style="margin:0 0 12px;">Este correo confirma que tu cuenta secundaria de Gmail (<strong>${escapeHtml(
-          senderEmail
-        )}</strong>) está conectada correctamente y puede enviar invitaciones del Amigo Invisible.</p>
-        <p style="margin:0;color:#6b7280;font-size:13px;">Recuerda cerrar sesión en la cuenta secundaria cuando lances el sorteo real si usas el modo de nombre directo, o usa el modo "Sobre secreto" para que ni siquiera aparezcan los nombres en la carpeta Enviados.</p>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
-  const text = `¡Conexión correcta! Tu cuenta secundaria de Gmail (${senderEmail}) está lista para enviar el sorteo del Amigo Invisible.`;
   return { subject, html, text };
 }

@@ -188,12 +188,14 @@ export async function POST(req: NextRequest) {
               giverName: giver.name,
               revealUrl,
               event,
+              template: body.emailTemplate,
             });
           } else {
             emailContent = buildDirectEmail({
               giverName: giver.name,
               receiverName: receiver.name,
               event,
+              template: body.emailTemplate,
             });
           }
 

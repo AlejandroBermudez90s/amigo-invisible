@@ -21,9 +21,12 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { DEFAULT_EMAIL_TEMPLATES } from "@/lib/email-defaults";
 import { parseBulkParticipants } from "@/lib/parse-participants";
+import { EmailEditorPreview } from "@/components/EmailEditorPreview";
 import type {
   DeliveryMode,
+  EmailTemplate,
   EventDetails,
   Exclusion,
   Participant,
@@ -75,9 +78,46 @@ export function SecretSantaApp({
     customMessage: "",
   });
 
-  // Delivery mode & organizer auth
+  // Delivery mode, editable email template & organizer auth
   const [mode, setMode] = useState<DeliveryMode>("secret-link");
+  const [emailTemplate, setEmailTemplate] = useState<EmailTemplate>(
+    DEFAULT_EMAIL_TEMPLATES["secret-link"]
+  );
   const [organizerPassword, setOrganizerPassword] = useState("");
+
+  function handleModeChange(nextMode: DeliveryMode) {
+    if (nextMode === mode) return;
+    const prevDefaults = DEFAULT_EMAIL_TEMPLATES[mode];
+    const nextDefaults = DEFAULT_EMAIL_TEMPLATES[nextMode];
+
+    setEmailTemplate((current) => ({
+      subject:
+        current.subject === prevDefaults.subject
+          ? nextDefaults.subject
+          : current.subject,
+      subtitle:
+        current.subtitle === prevDefaults.subtitle
+          ? nextDefaults.subtitle
+          : current.subtitle,
+      greeting:
+        current.greeting === prevDefaults.greeting
+          ? nextDefaults.greeting
+          : current.greeting,
+      intro:
+        current.intro === prevDefaults.intro
+          ? nextDefaults.intro
+          : current.intro,
+      buttonText:
+        current.buttonText === prevDefaults.buttonText
+          ? nextDefaults.buttonText
+          : current.buttonText,
+      footer:
+        current.footer === prevDefaults.footer
+          ? nextDefaults.footer
+          : current.footer,
+    }));
+    setMode(nextMode);
+  }
 
   // Test email
   const [showTestEmail, setShowTestEmail] = useState(false);
@@ -242,6 +282,7 @@ export function SecretSantaApp({
           organizerPassword,
           mode,
           event,
+          emailTemplate,
         }),
       });
       const data = await res.json();
@@ -279,6 +320,7 @@ export function SecretSantaApp({
           exclusions,
           event,
           mode,
+          emailTemplate,
           organizerPassword,
         }),
       });
@@ -794,7 +836,7 @@ export function SecretSantaApp({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
-                onClick={() => setMode("secret-link")}
+                onClick={() => handleModeChange("secret-link")}
                 className={`text-left rounded-2xl border-2 p-4 transition-all cursor-pointer ${
                   mode === "secret-link"
                     ? "border-[#133c2e] bg-emerald-950/[0.04]"
@@ -819,7 +861,7 @@ export function SecretSantaApp({
 
               <button
                 type="button"
-                onClick={() => setMode("direct")}
+                onClick={() => handleModeChange("direct")}
                 className={`text-left rounded-2xl border-2 p-4 transition-all cursor-pointer ${
                   mode === "direct"
                     ? "border-[#133c2e] bg-emerald-950/[0.04]"
@@ -868,7 +910,7 @@ export function SecretSantaApp({
             >
               {showTestEmail
                 ? "Ocultar prueba de correo"
-                : "¿Quieres comprobar antes que el Gmail secundario funciona? Enviar correo de prueba →"}
+                : "¿Quieres enviarte este correo de ejemplo a tu email para probarlo? Enviar correo de prueba →"}
             </button>
 
             {showTestEmail && (
@@ -912,6 +954,17 @@ export function SecretSantaApp({
             )}
           </div>
         </section>
+
+        {/* STEP 4: LIVE EMAIL EDITOR & PREVIEW */}
+        <EmailEditorPreview
+          mode={mode}
+          event={event}
+          template={emailTemplate}
+          onChange={setEmailTemplate}
+          onReset={() => setEmailTemplate(DEFAULT_EMAIL_TEMPLATES[mode])}
+          sampleGiverName={participants[0]?.name.trim() || "Ana García"}
+          sampleReceiverName={participants[1]?.name.trim() || "Carlos López"}
+        />
 
         {/* Error banner */}
         {drawError && (
