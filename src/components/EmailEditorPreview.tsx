@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Eye, Gift, Lock, Mail, RotateCcw, Sparkles } from "lucide-react";
+import { ChristmasLightsBar, SnowfallOverlay } from "@/components/ChristmasDecor";
 import {
   DEFAULT_EMAIL_TEMPLATES,
   interpolateEmailText,
@@ -200,7 +201,7 @@ export function EmailEditorPreview({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-700">
               <Eye className="w-4 h-4 text-[#133c2e]" />
-              Vista previa en vivo
+              Vista previa navideña en vivo
             </div>
 
             {mode === "secret-link" && (
@@ -243,9 +244,9 @@ export function EmailEditorPreview({
           </div>
 
           {/* Preview Window Chrome */}
-          <div className="rounded-2xl border border-[#e6ddd0] overflow-hidden bg-[#f5f0e8] shadow-inner">
+          <div className="relative rounded-2xl border border-[#e6ddd0] overflow-hidden bg-[#ede7dc] shadow-inner">
             {/* Top Bar */}
-            <div className="bg-white/95 border-b border-[#e6ddd0] px-4 py-2.5 text-xs space-y-0.5">
+            <div className="relative z-20 bg-white/95 border-b border-[#e6ddd0] px-4 py-2.5 text-xs space-y-0.5">
               {effectiveStage === "email" ? (
                 <>
                   <div className="flex items-center gap-1.5 font-semibold text-stone-900 truncate">
@@ -270,49 +271,67 @@ export function EmailEditorPreview({
             </div>
 
             {/* Stage Content */}
-            <div className="p-4 sm:p-5">
+            <div className="relative p-4 sm:p-5 overflow-hidden">
+              {effectiveStage !== "email" && <SnowfallOverlay contained />}
+
               {effectiveStage === "email" && (
-                <div className="max-w-md mx-auto bg-white rounded-2xl overflow-hidden border border-[#e6ddd0] shadow-sm">
-                  {/* Email green banner */}
-                  <div className="bg-gradient-to-br from-[#133c2e] to-[#1d5a45] px-5 py-6 text-center">
-                    <div className="text-3xl leading-none">🎁</div>
-                    <div className="mt-2 text-lg font-bold text-[#fdfaf4] tracking-tight break-words">
+                <div className="relative z-20 max-w-md mx-auto bg-white rounded-2xl overflow-hidden border-2 border-[#e2d4bc] shadow-md">
+                  <div className="h-2 festive-candy-stripe" />
+
+                  {/* Email festive header */}
+                  <div className="bg-gradient-to-br from-[#0d2e23] via-[#184d3b] to-[#11382b] snow-dots-bg px-5 py-6 text-center border-b-4 border-[#d4a64a]">
+                    <div className="text-xs tracking-[0.4em] text-amber-200 mb-1.5">
+                      ❄️ ✨ ⭐ ✨ ❄️
+                    </div>
+                    <div className="text-2xl leading-none mb-2">
+                      🎅 🎄 🎁 🦌
+                    </div>
+                    <div className="text-lg font-extrabold text-[#fdfaf4] tracking-tight break-words">
                       {title}
                     </div>
-                    <div className="text-xs text-[#b7d8c9] mt-0.5">
-                      {renderedSubtitle}
+                    <div className="text-xs text-[#cde7da] mt-1">
+                      ✨ {renderedSubtitle} ✨
                     </div>
                   </div>
 
                   {/* Email body */}
                   <div className="p-5 sm:p-6">
-                    <p className="text-sm sm:text-base font-bold text-stone-900 mb-2">
-                      {renderedGreeting}
+                    <p className="text-sm sm:text-base font-extrabold text-stone-900 mb-2">
+                      ❄️ {renderedGreeting}
                     </p>
                     <p className="text-xs sm:text-sm text-stone-600 leading-relaxed whitespace-pre-line mb-5">
                       {renderedIntro}
                     </p>
 
                     {mode === "secret-link" ? (
-                      <div className="text-center my-5">
+                      <div className="my-5 rounded-2xl bg-gradient-to-br from-[#fff7f7] via-[#fffdf8] to-[#f3faf6] border-2 border-dashed border-[#c89b3c] px-4 py-5 text-center">
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-red-800 mb-3">
+                          ❄️ Tu sobre navideño está listo ❄️
+                        </div>
                         <button
                           type="button"
                           onClick={() => setPreviewStage("envelope")}
-                          className="inline-block rounded-full bg-[#b91c1c] hover:bg-[#991b1b] text-white font-bold text-sm px-6 py-3 shadow-md shadow-red-900/20 transition-colors cursor-pointer"
+                          className="inline-block rounded-full bg-gradient-to-r from-[#c81e1e] to-[#991b1b] hover:from-[#b91c1c] hover:to-[#7f1d1d] text-white font-bold text-sm px-6 py-3 border-2 border-amber-200/80 shadow-md shadow-red-900/20 transition-all cursor-pointer"
                         >
                           {renderedButton}
                         </button>
-                        <div className="text-[11px] text-stone-400 mt-1.5">
+                        <div className="text-xs tracking-[0.35em] mt-2.5">
+                          🎁 ⭐ 🎄 ⭐ 🎁
+                        </div>
+                        <div className="text-[10px] text-stone-400 mt-1">
                           Pulsa el botón para simular abrir el sobre
                         </div>
                       </div>
                     ) : (
-                      <div className="my-5 rounded-2xl bg-gradient-to-br from-[#fef2f2] to-[#fffbeb] border-2 border-dashed border-red-500/70 px-4 py-5 text-center">
-                        <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-red-800 mb-1">
-                          Tu amigo invisible es
+                      <div className="my-5 rounded-2xl bg-gradient-to-br from-[#fef2f2] via-[#fffdf6] to-[#fef9e7] border-2 border-dashed border-red-600/75 px-4 py-5 text-center">
+                        <div className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-red-800 mb-1.5">
+                          🎄 ✨ Tu amigo invisible es ✨ 🎄
                         </div>
-                        <div className="text-2xl font-extrabold text-stone-900 break-words">
+                        <div className="text-2xl font-extrabold text-[#133c2e] break-words mb-2">
                           {sampleReceiverName}
+                        </div>
+                        <div className="text-sm tracking-[0.35em]">
+                          🎅 🎁 ⛄ 🦌 ❄️
                         </div>
                       </div>
                     )}
@@ -320,13 +339,13 @@ export function EmailEditorPreview({
                     {(event.budget.trim() ||
                       event.eventDate.trim() ||
                       event.location.trim()) && (
-                      <div className="my-4 rounded-xl bg-[#faf7f2] border border-[#ece3d5] p-3.5 space-y-1.5 text-xs">
+                      <div className="my-4 rounded-xl bg-[#faf7f2] border border-[#e7dbc7] p-3.5 space-y-1.5 text-xs">
                         {event.budget.trim() && (
                           <div className="flex justify-between gap-2">
                             <span className="text-stone-500">
-                              Presupuesto sugerido
+                              🎁 Presupuesto sugerido
                             </span>
-                            <span className="font-semibold text-stone-900 text-right">
+                            <span className="font-bold text-stone-900 text-right">
                               {event.budget.trim()}
                             </span>
                           </div>
@@ -334,17 +353,17 @@ export function EmailEditorPreview({
                         {event.eventDate.trim() && (
                           <div className="flex justify-between gap-2">
                             <span className="text-stone-500">
-                              Fecha del intercambio
+                              📅 Fecha del intercambio
                             </span>
-                            <span className="font-semibold text-stone-900 text-right">
+                            <span className="font-bold text-stone-900 text-right">
                               {event.eventDate.trim()}
                             </span>
                           </div>
                         )}
                         {event.location.trim() && (
                           <div className="flex justify-between gap-2">
-                            <span className="text-stone-500">Lugar</span>
-                            <span className="font-semibold text-stone-900 text-right">
+                            <span className="text-stone-500">📍 Lugar</span>
+                            <span className="font-bold text-stone-900 text-right">
                               {event.location.trim()}
                             </span>
                           </div>
@@ -353,59 +372,96 @@ export function EmailEditorPreview({
                     )}
 
                     {event.customMessage.trim() && (
-                      <div className="mt-3 rounded-lg bg-amber-100/80 border-l-4 border-amber-600 px-3.5 py-2.5 text-xs text-amber-950 leading-relaxed whitespace-pre-line">
-                        {event.customMessage.trim()}
+                      <div className="mt-3 rounded-lg bg-[#fff8e6] border-l-4 border-[#d4a64a] px-3.5 py-2.5 text-xs text-amber-950 leading-relaxed whitespace-pre-line">
+                        🔔 {event.customMessage.trim()}
                       </div>
                     )}
+                  </div>
 
-                    <p className="mt-5 text-[11px] text-stone-500 text-center leading-relaxed whitespace-pre-line">
+                  {/* Email festive footer */}
+                  <div className="bg-[#faf6ee] border-t border-dashed border-[#e2d4bc] px-5 py-4 text-center">
+                    <div className="text-sm tracking-[0.3em] mb-1.5">
+                      ❄️ 🎄 🔔 ⛄ ⭐ 🔔 🎄 ❄️
+                    </div>
+                    <p className="text-[11px] text-stone-600 leading-relaxed whitespace-pre-line">
                       {renderedFooter}
                     </p>
                   </div>
+                  <div className="h-1.5 bg-gradient-to-r from-[#133c2e] via-[#d4a64a] to-[#b91c1c]" />
                 </div>
               )}
 
               {effectiveStage === "envelope" && (
-                <div className="max-w-sm mx-auto bg-white rounded-3xl overflow-hidden border border-[#e6ddd0] shadow-md text-center">
-                  <div className="h-2 bg-gradient-to-r from-[#133c2e] via-[#c89b3c] to-[#b91c1c]" />
-                  <div className="p-7">
-                    <div className="mx-auto w-16 h-16 rounded-2xl bg-gradient-to-br from-[#133c2e] to-[#1d5a45] flex items-center justify-center mb-4 shadow-md">
-                      <Gift className="w-8 h-8 text-amber-100" />
+                <div className="relative z-20 max-w-sm mx-auto bg-white rounded-3xl overflow-hidden border-2 border-[#e2d4bc] shadow-lg text-center">
+                  <div className="h-2 festive-candy-stripe" />
+                  <ChristmasLightsBar count={9} />
+                  <div className="relative p-7 bg-gradient-to-b from-[#fffdf9] via-white to-[#faf6ee]">
+                    <span className="absolute top-3 left-3 text-base opacity-75">
+                      ❄️
+                    </span>
+                    <span className="absolute top-3 right-3 text-base opacity-75">
+                      ❄️
+                    </span>
+                    <div className="relative mx-auto w-20 h-20 mb-4">
+                      <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#0f3528] to-[#1b523f] snow-dots-bg border-2 border-[#d4a64a] flex items-center justify-center shadow-lg animate-float-slow">
+                        <Gift className="w-9 h-9 text-amber-200" />
+                      </div>
+                      <span className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-[#b91c1c] border-2 border-amber-200 flex items-center justify-center text-xs">
+                        ⭐
+                      </span>
                     </div>
-                    <div className="text-[11px] font-bold uppercase tracking-widest text-amber-700">
-                      Para
+                    <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-700">
+                      ✨ Para ✨
                     </div>
                     <div className="font-serif text-2xl font-bold text-stone-900 mt-0.5 mb-2">
                       {sampleGiverName}
                     </div>
                     <p className="text-xs text-stone-500 mb-5">
-                      Asegúrate de que nadie mire tu pantalla antes de abrirlo.
+                      Asegúrate de que nadie mire tu pantalla antes de abrir tu
+                      sobre navideño.
                     </p>
                     <button
                       type="button"
                       onClick={() => setPreviewStage("revealed")}
-                      className="inline-flex items-center gap-2 rounded-full bg-[#b91c1c] hover:bg-[#991b1b] text-white font-semibold text-sm px-6 py-3 shadow-md transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#c81e1e] to-[#991b1b] hover:from-[#b91c1c] hover:to-[#7f1d1d] text-white font-bold text-sm px-6 py-3 border-2 border-amber-200/80 shadow-md transition-all cursor-pointer"
                     >
-                      <Sparkles className="w-4 h-4" />
-                      Abrir mi sobre secreto
+                      <Sparkles className="w-4 h-4 text-amber-200" />
+                      Abrir mi sobre secreto 🎁
                     </button>
+                    <div className="mt-5 text-sm tracking-[0.35em] opacity-80">
+                      🎅 🦌 🎁 ⭐ ❄️
+                    </div>
                   </div>
+                  <div className="h-1.5 bg-gradient-to-r from-[#133c2e] via-[#d4a64a] to-[#b91c1c]" />
                 </div>
               )}
 
               {effectiveStage === "revealed" && (
-                <div className="max-w-sm mx-auto bg-white rounded-3xl overflow-hidden border border-[#e6ddd0] shadow-md text-center animate-pop-reveal">
-                  <div className="h-2 bg-gradient-to-r from-[#133c2e] via-[#c89b3c] to-[#b91c1c]" />
-                  <div className="p-7">
-                    <p className="text-xs text-stone-500 mb-3">
-                      ¡Hola, <strong className="text-stone-800">{sampleGiverName}</strong>! Este año te toca regalar a:
+                <div className="relative z-20 max-w-sm mx-auto bg-white rounded-3xl overflow-hidden border-2 border-[#e2d4bc] shadow-lg text-center animate-pop-reveal">
+                  <div className="h-2 festive-candy-stripe" />
+                  <ChristmasLightsBar count={9} />
+                  <div className="p-7 bg-gradient-to-b from-[#fffdf8] via-white to-[#faf6ee]">
+                    <div className="text-lg tracking-[0.3em] mb-2 animate-sparkle-burst">
+                      ✨ 🎄 🎅 🎁 ⛄ 🎄 ✨
+                    </div>
+                    <p className="text-xs text-stone-600 mb-3">
+                      ¡Feliz Navidad,{" "}
+                      <strong className="text-stone-900">
+                        {sampleGiverName}
+                      </strong>
+                      ! Este año te toca regalar a:
                     </p>
-                    <div className="rounded-2xl bg-gradient-to-br from-[#fef6f6] via-[#fffdf8] to-[#fef9e7] border-2 border-dashed border-[#b91c1c]/40 px-4 py-6 mb-4">
-                      <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#991b1b] mb-1">
-                        Tu Amigo Invisible es
+                    <div className="relative rounded-2xl bg-gradient-to-br from-[#fef2f2] via-[#fffdf6] to-[#f2faf5] border-2 border-dashed border-[#c81e1e]/60 px-4 py-6 mb-4">
+                      <span className="absolute top-2 left-2.5 text-sm">❄️</span>
+                      <span className="absolute top-2 right-2.5 text-sm">❄️</span>
+                      <div className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#991b1b] mb-1">
+                        ⭐ Tu Amigo Invisible es ⭐
                       </div>
-                      <div className="font-serif text-3xl font-bold text-[#133c2e]">
+                      <div className="font-serif text-3xl font-bold text-[#133c2e] break-words">
                         {sampleReceiverName}
+                      </div>
+                      <div className="mt-2 text-sm tracking-[0.3em]">
+                        🎄 🦌 🎁 ⛄
                       </div>
                     </div>
                     <button
@@ -416,6 +472,7 @@ export function EmailEditorPreview({
                       Volver a ver el correo
                     </button>
                   </div>
+                  <div className="h-1.5 bg-gradient-to-r from-[#133c2e] via-[#d4a64a] to-[#b91c1c]" />
                 </div>
               )}
             </div>
