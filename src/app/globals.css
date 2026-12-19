@@ -35,7 +35,7 @@ body {
 @keyframes popReveal {
   0% {
     opacity: 0;
-    transform: scale(0.9) translateY(14px);
+    transform: scale(0.92) translateY(14px);
   }
   100% {
     opacity: 1;
@@ -48,14 +48,14 @@ body {
     transform: translate3d(0, -10vh, 0) rotate(0deg);
     opacity: 0;
   }
-  10% {
-    opacity: 0.85;
+  12% {
+    opacity: 0.9;
   }
-  90% {
+  88% {
     opacity: 0.75;
   }
   100% {
-    transform: translate3d(24px, 108vh, 0) rotate(360deg);
+    transform: translate3d(26px, 108vh, 0) rotate(240deg);
     opacity: 0;
   }
 }
@@ -66,28 +66,13 @@ body {
     transform: scale(1);
   }
   50% {
-    opacity: 0.45;
+    opacity: 0.4;
     transform: scale(0.82);
   }
 }
 
-@keyframes sparkleBurst {
-  0% {
-    opacity: 0;
-    transform: scale(0.3) translateY(8px);
-  }
-  40% {
-    opacity: 1;
-    transform: scale(1.15) translateY(-4px);
-  }
-  100% {
-    opacity: 0.9;
-    transform: scale(1) translateY(0);
-  }
-}
-
 .animate-float-slow {
-  animation: floatSlow 3.5s ease-in-out infinite;
+  animation: floatSlow 3.8s ease-in-out infinite;
 }
 
 .animate-pop-reveal {
@@ -104,10 +89,6 @@ body {
   animation: twinkle 2.4s ease-in-out infinite;
 }
 
-.animate-sparkle-burst {
-  animation: sparkleBurst 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
 .festive-candy-stripe {
   background: repeating-linear-gradient(
     -45deg,
@@ -120,16 +101,6 @@ body {
     #d4a64a 30px,
     #d4a64a 36px
   );
-}
-
-.snow-dots-bg {
-  background-image:
-    radial-gradient(circle at 15% 25%, rgba(255, 255, 255, 0.22) 2px, transparent 3px),
-    radial-gradient(circle at 82% 18%, rgba(255, 255, 255, 0.25) 2.5px, transparent 3.5px),
-    radial-gradient(circle at 42% 78%, rgba(255, 255, 255, 0.18) 2px, transparent 3px),
-    radial-gradient(circle at 68% 60%, rgba(255, 255, 255, 0.22) 1.5px, transparent 2.5px),
-    radial-gradient(circle at 26% 68%, rgba(255, 255, 255, 0.16) 2px, transparent 3px),
-    radial-gradient(circle at 90% 75%, rgba(255, 255, 255, 0.2) 2px, transparent 3px);
 }
 
 @media (prefers-reduced-motion: reduce) {

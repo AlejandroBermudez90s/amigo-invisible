@@ -1,23 +1,46 @@
 "use client";
 
 const SNOWFLAKES = [
-  { left: "4%", size: "text-sm", delay: "0s", duration: "11s", char: "❄️" },
-  { left: "11%", size: "text-xs", delay: "-3s", duration: "9s", char: "✦" },
-  { left: "18%", size: "text-base", delay: "-6s", duration: "13s", char: "❄️" },
-  { left: "26%", size: "text-xs", delay: "-1.5s", duration: "10s", char: "•" },
-  { left: "34%", size: "text-sm", delay: "-7s", duration: "12s", char: "❄️" },
-  { left: "43%", size: "text-xs", delay: "-4s", duration: "8.5s", char: "✦" },
-  { left: "52%", size: "text-base", delay: "-2s", duration: "14s", char: "❄️" },
-  { left: "61%", size: "text-xs", delay: "-8s", duration: "9.5s", char: "•" },
-  { left: "69%", size: "text-sm", delay: "-5s", duration: "11.5s", char: "❄️" },
-  { left: "77%", size: "text-xs", delay: "-1s", duration: "10.5s", char: "✦" },
-  { left: "85%", size: "text-base", delay: "-6.5s", duration: "13.5s", char: "❄️" },
-  { left: "93%", size: "text-sm", delay: "-3.5s", duration: "9.8s", char: "❄️" },
-  { left: "15%", size: "text-xs", delay: "-9s", duration: "12.5s", char: "•" },
-  { left: "48%", size: "text-sm", delay: "-10s", duration: "11s", char: "✦" },
-  { left: "73%", size: "text-xs", delay: "-4.5s", duration: "10s", char: "❄️" },
-  { left: "89%", size: "text-xs", delay: "-7.5s", duration: "12s", char: "✦" },
-];
+  { left: "4%", size: 14, delay: "0s", duration: "12s", kind: "crystal" },
+  { left: "10%", size: 7, delay: "-3s", duration: "9.5s", kind: "dot" },
+  { left: "17%", size: 16, delay: "-6s", duration: "14s", kind: "crystal" },
+  { left: "24%", size: 8, delay: "-1.5s", duration: "10.5s", kind: "dot" },
+  { left: "32%", size: 13, delay: "-7s", duration: "12.5s", kind: "crystal" },
+  { left: "40%", size: 6, delay: "-4s", duration: "9s", kind: "dot" },
+  { left: "49%", size: 17, delay: "-2s", duration: "15s", kind: "crystal" },
+  { left: "58%", size: 7, delay: "-8s", duration: "10s", kind: "dot" },
+  { left: "66%", size: 14, delay: "-5s", duration: "12s", kind: "crystal" },
+  { left: "74%", size: 8, delay: "-1s", duration: "11s", kind: "dot" },
+  { left: "82%", size: 16, delay: "-6.5s", duration: "13.5s", kind: "crystal" },
+  { left: "91%", size: 12, delay: "-3.5s", duration: "10.8s", kind: "crystal" },
+  { left: "14%", size: 6, delay: "-9s", duration: "12.5s", kind: "dot" },
+  { left: "45%", size: 11, delay: "-10s", duration: "11.5s", kind: "crystal" },
+  { left: "71%", size: 13, delay: "-4.5s", duration: "10.5s", kind: "crystal" },
+  { left: "87%", size: 7, delay: "-7.5s", duration: "12s", kind: "dot" },
+] as const;
+
+function SnowflakeSvg({ size }: { size: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+    >
+      <line x1="12" y1="2" x2="12" y2="22" />
+      <line x1="2" y1="12" x2="22" y2="12" />
+      <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+      <line x1="19.07" y1="4.93" x2="4.93" y2="19.07" />
+      <polyline points="9.5 4.5 12 7 14.5 4.5" />
+      <polyline points="9.5 19.5 12 17 14.5 19.5" />
+      <polyline points="4.5 9.5 7 12 4.5 14.5" />
+      <polyline points="19.5 9.5 17 12 19.5 14.5" />
+    </svg>
+  );
+}
 
 export function SnowfallOverlay({ contained = false }: { contained?: boolean }) {
   return (
@@ -30,14 +53,21 @@ export function SnowfallOverlay({ contained = false }: { contained?: boolean }) 
       {SNOWFLAKES.map((flake, i) => (
         <span
           key={i}
-          className={`absolute -top-6 ${flake.size} text-sky-900/30 animate-snowfall`}
+          className="absolute -top-6 text-[#184d3b]/25 animate-snowfall"
           style={{
             left: flake.left,
             animationDelay: flake.delay,
             animationDuration: flake.duration,
           }}
         >
-          {flake.char}
+          {flake.kind === "crystal" ? (
+            <SnowflakeSvg size={flake.size} />
+          ) : (
+            <span
+              className="block rounded-full bg-white shadow-[0_0_6px_rgba(19,60,46,0.2)] border border-[#184d3b]/15"
+              style={{ width: flake.size, height: flake.size }}
+            />
+          )}
         </span>
       ))}
     </div>
@@ -58,7 +88,6 @@ export function ChristmasLightsBar({ count = 13 }: { count?: number }) {
       aria-hidden="true"
       className="relative flex items-center justify-between px-4 py-2 bg-[#0f2f24] border-b border-amber-400/30 overflow-hidden"
     >
-      {/* Subtle wire */}
       <div className="absolute left-0 right-0 top-2.5 h-px bg-emerald-700/80" />
       {Array.from({ length: count }).map((_, idx) => {
         const color = LIGHT_COLORS[idx % LIGHT_COLORS.length];

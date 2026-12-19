@@ -96,6 +96,7 @@ export async function POST(req: NextRequest) {
     const giverName = "Participante de Prueba";
     const receiverName = "Carlos López (Ejemplo)";
 
+    const baseUrl = getBaseUrl(req);
     let emailContent;
     if (mode === "secret-link") {
       const token = encryptRevealToken({
@@ -108,12 +109,13 @@ export async function POST(req: NextRequest) {
         customMessage: event.customMessage,
         createdAt: new Date().toISOString(),
       });
-      const revealUrl = `${getBaseUrl(req)}/revelar/${token}`;
+      const revealUrl = `${baseUrl}/revelar/${token}`;
       emailContent = buildSecretLinkEmail({
         giverName,
         revealUrl,
         event,
         template: body.emailTemplate,
+        baseUrl,
       });
     } else {
       emailContent = buildDirectEmail({
@@ -121,6 +123,7 @@ export async function POST(req: NextRequest) {
         receiverName,
         event,
         template: body.emailTemplate,
+        baseUrl,
       });
     }
 

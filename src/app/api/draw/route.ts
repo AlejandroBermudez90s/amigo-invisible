@@ -198,6 +198,7 @@ export async function POST(req: NextRequest) {
               revealUrl,
               event,
               template: body.emailTemplate,
+              baseUrl,
             });
           } else {
             emailContent = buildDirectEmail({
@@ -205,6 +206,7 @@ export async function POST(req: NextRequest) {
               receiverName: receiver.name,
               event,
               template: body.emailTemplate,
+              baseUrl,
             });
           }
 
