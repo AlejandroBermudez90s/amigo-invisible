@@ -1,11 +1,14 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { metric } from "@vercel/functions";
+import { encryptRevealToken } from "@/lib/crypto";
 import {
-  buildTestEmail,
+  buildDirectEmail,
+  buildSecretLinkEmail,
   createGmailTransporter,
   getGmailConfig,
 } from "@/lib/mailer";
+import type { DeliveryMode, EventDetails } from "@/lib/types";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -20,6 +23,23 @@ function checkPassword(provided?: string): boolean {
   return timingSafeEqual(a, b);
 }
 
+function getBaseUrl(req: NextRequest): string {
+  const origin = req.headers.get("origin");
+  if (origin && /^https?:\/\//i.test(origin)) {
+    return origin.replace(/\/$/, "");
+  }
+  const forwardedHost =
+    req.headers.get("x-forwarded-host") || req.headers.get("host");
+  const forwardedProto = req.headers.get("x-forwarded-proto") || "https";
+  if (forwardedHost) {
+    return `${forwardedProto}://${forwardedHost}`.replace(/\/$/, "");
+  }
+  if (process.env.VERCEL_URL) {
+    return `https://${process.env.VERCEL_URL}`;
+  }
+  return "http://localhost:3000";
+}
+
 export async function POST(req: NextRequest) {
   const startedAt = performance.now();
 
@@ -27,6 +47,8 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as {
       email?: string;
       organizerPassword?: string;
+      mode?: DeliveryMode;
+      event?: Partial<EventDetails>;
     };
 
     if (!checkPassword(body.organizerPassword)) {
@@ -58,15 +80,47 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const mode: DeliveryMode =
+      body.mode === "direct" ? "direct" : "secret-link";
+    const event: EventDetails = {
+      title: String(body.event?.title || "Amigo Invisible 2026").trim(),
+      budget: String(body.event?.budget || "20 €").trim(),
+      eventDate: String(body.event?.eventDate || "").trim(),
+      location: String(body.event?.location || "").trim(),
+      customMessage:
+        String(body.event?.customMessage || "").trim() ||
+        "Este es un correo de prueba con un nombre ficticio para que veas exactamente cómo les llegará a los participantes.",
+    };
+
+    const giverName = "Participante de Prueba";
+    const receiverName = "Carlos López (Ejemplo)";
+
+    let emailContent;
+    if (mode === "secret-link") {
+      const token = encryptRevealToken({
+        giverName,
+        receiverName,
+        eventTitle: event.title || "Amigo Invisible",
+        budget: event.budget,
+        eventDate: event.eventDate,
+        location: event.location,
+        customMessage: event.customMessage,
+        createdAt: new Date().toISOString(),
+      });
+      const revealUrl = `${getBaseUrl(req)}/revelar/${token}`;
+      emailContent = buildSecretLinkEmail({ giverName, revealUrl, event });
+    } else {
+      emailContent = buildDirectEmail({ giverName, receiverName, event });
+    }
+
     const transporter = createGmailTransporter();
     try {
-      const { subject, html, text } = buildTestEmail(config.user);
       await transporter.sendMail({
         from: `"${config.senderName}" <${config.user}>`,
         to: email,
-        subject,
-        html,
-        text,
+        subject: `[PRUEBA] ${emailContent.subject}`,
+        html: emailContent.html,
+        text: emailContent.text,
       });
     } finally {
       transporter.close();
@@ -75,7 +129,9 @@ export async function POST(req: NextRequest) {
     metric("test_email.sent", 1, { outcome: "success" });
     return NextResponse.json({
       ok: true,
-      message: `Correo de prueba enviado correctamente a ${email}.`,
+      message: `Correo de prueba (modo ${
+        mode === "secret-link" ? "Sobre secreto cifrado" : "Nombre directo"
+      }) enviado a ${email}. ¡Revisa tu bandeja de entrada!`,
     });
   } catch (err) {
     metric("test_email.sent", 1, { outcome: "error" });

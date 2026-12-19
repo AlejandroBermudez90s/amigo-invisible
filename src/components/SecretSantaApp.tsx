@@ -240,6 +240,8 @@ export function SecretSantaApp({
         body: JSON.stringify({
           email: testEmailAddress,
           organizerPassword,
+          mode,
+          event,
         }),
       });
       const data = await res.json();
