@@ -1,20 +1,24 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
   ClipboardPaste,
+  Download,
   EyeOff,
   Gift,
   KeyRound,
   Loader2,
   Mail,
   MailCheck,
+  RotateCcw,
+  Save,
   Send,
   ShieldCheck,
   Sparkles,
   Trash2,
+  Upload,
   UserPlus,
   Users,
 } from "lucide-react";
@@ -51,6 +55,24 @@ interface DrawResult {
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DRAFT_STORAGE_KEY = "amigo-invisible:draft:v1";
+
+interface SavedDraft {
+  participants: Participant[];
+  families: FamilyGroup[];
+  exclusions: Exclusion[];
+  event: EventDetails;
+  mode: DeliveryMode;
+  emailTemplate: EmailTemplate;
+}
+
+const DEFAULT_EVENT: EventDetails = {
+  title: "Amigo Invisible 2026",
+  budget: "20 €",
+  eventDate: "",
+  location: "",
+  customMessage: "",
+};
 
 function appendEmoji(text: string, emoji: string): string {
   const trimmed = text.trimEnd();
@@ -78,13 +100,7 @@ export function SecretSantaApp({
   const [exclusions, setExclusions] = useState<Exclusion[]>([]);
 
   // Event details
-  const [event, setEvent] = useState<EventDetails>({
-    title: "Amigo Invisible 2026",
-    budget: "20 €",
-    eventDate: "",
-    location: "",
-    customMessage: "",
-  });
+  const [event, setEvent] = useState<EventDetails>(DEFAULT_EVENT);
 
   // Delivery mode, editable email template & organizer auth
   const [mode, setMode] = useState<DeliveryMode>("secret-link");
@@ -92,6 +108,151 @@ export function SecretSantaApp({
     DEFAULT_EMAIL_TEMPLATES["secret-link"]
   );
   const [organizerPassword, setOrganizerPassword] = useState("");
+
+  // Local draft persistence
+  const [draftHydrated, setDraftHydrated] = useState(false);
+  const [draftNotice, setDraftNotice] = useState<string | null>(null);
+  const importFileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<SavedDraft>;
+        if (Array.isArray(parsed.participants)) {
+          setParticipants(parsed.participants);
+        }
+        if (Array.isArray(parsed.families)) {
+          setFamilies(parsed.families);
+        }
+        if (Array.isArray(parsed.exclusions)) {
+          setExclusions(parsed.exclusions);
+        }
+        if (parsed.event && typeof parsed.event === "object") {
+          setEvent({ ...DEFAULT_EVENT, ...parsed.event });
+        }
+        const savedMode: DeliveryMode =
+          parsed.mode === "direct" ? "direct" : "secret-link";
+        setMode(savedMode);
+        if (parsed.emailTemplate && typeof parsed.emailTemplate === "object") {
+          setEmailTemplate({
+            ...DEFAULT_EMAIL_TEMPLATES[savedMode],
+            ...parsed.emailTemplate,
+          });
+        } else {
+          setEmailTemplate(DEFAULT_EMAIL_TEMPLATES[savedMode]);
+        }
+      }
+    } catch {
+      // Ignore malformed localStorage drafts
+    } finally {
+      setDraftHydrated(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!draftHydrated) return;
+    try {
+      const draft: SavedDraft = {
+        participants,
+        families,
+        exclusions,
+        event,
+        mode,
+        emailTemplate,
+      };
+      window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    } catch {
+      // Ignore quota/private-mode storage errors
+    }
+  }, [
+    draftHydrated,
+    participants,
+    families,
+    exclusions,
+    event,
+    mode,
+    emailTemplate,
+  ]);
+
+  function handleExportBackup() {
+    const draft: SavedDraft = {
+      participants,
+      families,
+      exclusions,
+      event,
+      mode,
+      emailTemplate,
+    };
+    const blob = new Blob([JSON.stringify(draft, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "amigo-invisible-copia.json";
+    link.click();
+    URL.revokeObjectURL(url);
+    setDraftNotice("Copia descargada en amigo-invisible-copia.json.");
+  }
+
+  function handleImportBackup(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || "")) as Partial<SavedDraft>;
+        if (!Array.isArray(parsed.participants)) {
+          setDraftNotice("El archivo no parece una copia válida.");
+          return;
+        }
+        setParticipants(parsed.participants);
+        setFamilies(Array.isArray(parsed.families) ? parsed.families : []);
+        setExclusions(Array.isArray(parsed.exclusions) ? parsed.exclusions : []);
+        if (parsed.event && typeof parsed.event === "object") {
+          setEvent({ ...DEFAULT_EVENT, ...parsed.event });
+        }
+        const importedMode: DeliveryMode =
+          parsed.mode === "direct" ? "direct" : "secret-link";
+        setMode(importedMode);
+        if (parsed.emailTemplate && typeof parsed.emailTemplate === "object") {
+          setEmailTemplate({
+            ...DEFAULT_EMAIL_TEMPLATES[importedMode],
+            ...parsed.emailTemplate,
+          });
+        }
+        setDraftNotice(
+          `Copia restaurada: ${parsed.participants.length} participante(s) y ${
+            Array.isArray(parsed.families) ? parsed.families.length : 0
+          } familia(s).`
+        );
+      } catch {
+        setDraftNotice("No se pudo leer el archivo JSON.");
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  }
+
+  function handleClearDraft() {
+    if (
+      !window.confirm(
+        "¿Seguro que quieres borrar todos los participantes, familias y restricciones del borrador?"
+      )
+    ) {
+      return;
+    }
+    setParticipants([]);
+    setFamilies([]);
+    setExclusions([]);
+    setEvent(DEFAULT_EVENT);
+    setMode("secret-link");
+    setEmailTemplate(DEFAULT_EMAIL_TEMPLATES["secret-link"]);
+    setNewFamilyId("");
+    setDraftNotice("Borrador limpiado.");
+  }
 
   function handleModeChange(nextMode: DeliveryMode) {
     if (nextMode === mode) return;
@@ -537,6 +698,59 @@ export function SecretSantaApp({
       </header>
 
       <div className="space-y-6">
+        {/* Auto-save & backup bar */}
+        <div className="rounded-2xl bg-white/80 border border-[#e6ddd0] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="inline-flex items-center gap-2 text-stone-600">
+            <Save className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+            <span>
+              <strong>Guardado automático activo:</strong> tus participantes,
+              familias y textos no se pierden al recargar.
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={importFileRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={handleImportBackup}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={handleExportBackup}
+              disabled={participants.length === 0 && families.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#dfd5c5] bg-[#faf7f2] hover:bg-stone-100 disabled:opacity-40 text-stone-700 font-semibold px-3 py-1.5 transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Guardar copia
+            </button>
+            <button
+              type="button"
+              onClick={() => importFileRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#dfd5c5] bg-[#faf7f2] hover:bg-stone-100 text-stone-700 font-semibold px-3 py-1.5 transition-colors cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Cargar copia
+            </button>
+            {(participants.length > 0 || families.length > 0) && (
+              <button
+                type="button"
+                onClick={handleClearDraft}
+                className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50/70 hover:bg-red-100 text-red-800 font-semibold px-3 py-1.5 transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Limpiar todo
+              </button>
+            )}
+          </div>
+          {draftNotice && (
+            <div className="w-full text-[11px] font-medium text-emerald-800">
+              {draftNotice}
+            </div>
+          )}
+        </div>
+
         {/* STEP 1: PARTICIPANTS */}
         <section className="rounded-3xl bg-white border border-[#e6ddd0] shadow-[0_8px_30px_rgba(19,60,46,0.05)] p-6 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
