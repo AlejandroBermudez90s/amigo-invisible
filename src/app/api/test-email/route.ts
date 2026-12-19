@@ -6,7 +6,9 @@ import {
   buildDirectEmail,
   buildSecretLinkEmail,
   createGmailTransporter,
-  getGmailConfig,
+  CUSTOM_APP_URL,
+  getMailConfig,
+  sendViaResend,
 } from "@/lib/mailer";
 import type { DeliveryMode, EmailTemplate, EventDetails } from "@/lib/types";
 
@@ -23,11 +25,24 @@ function checkPassword(provided?: string): boolean {
   return timingSafeEqual(a, b);
 }
 
-function getBaseUrl(req: NextRequest): string {
+function getBaseUrl(req: NextRequest, preferCustomDomain: boolean): string {
+  const explicit = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (explicit && /^https?:\/\//i.test(explicit)) {
+    return explicit.replace(/\/$/, "");
+  }
+
   const origin = req.headers.get("origin");
+  if (
+    preferCustomDomain &&
+    (!origin || origin.includes(".vercel.app"))
+  ) {
+    return CUSTOM_APP_URL;
+  }
+
   if (origin && /^https?:\/\//i.test(origin)) {
     return origin.replace(/\/$/, "");
   }
+
   const forwardedHost =
     req.headers.get("x-forwarded-host") || req.headers.get("host");
   const forwardedProto = req.headers.get("x-forwarded-proto") || "https";
@@ -69,13 +84,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const config = getGmailConfig();
+    const config = getMailConfig();
     if (!config.configured) {
       metric("test_email.sent", 1, { outcome: "not_configured" });
       return NextResponse.json(
         {
           error:
-            "Faltan las variables de entorno GMAIL_USER y GMAIL_APP_PASSWORD.",
+            "Falta configurar RESEND_API_KEY o GMAIL_USER + GMAIL_APP_PASSWORD.",
         },
         { status: 500 }
       );
@@ -95,8 +110,9 @@ export async function POST(req: NextRequest) {
 
     const giverName = "Participante de Prueba";
     const receiverName = "Carlos López (Ejemplo)";
+    const useResend = config.provider === "resend";
+    const baseUrl = getBaseUrl(req, useResend);
 
-    const baseUrl = getBaseUrl(req);
     let emailContent;
     if (mode === "secret-link") {
       const token = encryptRevealToken({
@@ -115,7 +131,8 @@ export async function POST(req: NextRequest) {
         revealUrl,
         event,
         template: body.emailTemplate,
-        baseUrl,
+        useHostedImages: useResend,
+        assetBaseUrl: baseUrl,
       });
     } else {
       emailContent = buildDirectEmail({
@@ -123,34 +140,44 @@ export async function POST(req: NextRequest) {
         receiverName,
         event,
         template: body.emailTemplate,
-        baseUrl,
+        useHostedImages: useResend,
+        assetBaseUrl: baseUrl,
       });
     }
 
-    const transporter = createGmailTransporter();
-    try {
-      await transporter.sendMail({
-        from: { name: config.senderName, address: config.user },
-        replyTo: config.user,
-        to: email,
+    if (useResend) {
+      await sendViaResend({
+        toEmail: email,
         subject: emailContent.subject,
         html: emailContent.html,
         text: emailContent.text,
-        attachments: emailContent.attachments,
-        headers: {
-          "X-Entity-Ref-ID": randomUUID(),
-        },
       });
-    } finally {
-      transporter.close();
+    } else {
+      const transporter = createGmailTransporter();
+      try {
+        await transporter.sendMail({
+          from: { name: config.senderName, address: config.gmailUser },
+          replyTo: config.gmailUser,
+          to: email,
+          subject: emailContent.subject,
+          html: emailContent.html,
+          text: emailContent.text,
+          attachments: emailContent.attachments,
+          headers: {
+            "X-Entity-Ref-ID": randomUUID(),
+          },
+        });
+      } finally {
+        transporter.close();
+      }
     }
 
     metric("test_email.sent", 1, { outcome: "success" });
     return NextResponse.json({
       ok: true,
-      message: `Correo de prueba (modo ${
-        mode === "secret-link" ? "Sobre secreto cifrado" : "Nombre directo"
-      }) enviado a ${email}. ¡Revisa tu bandeja de entrada!`,
+      message: `Correo de prueba enviado vía ${
+        useResend ? `Resend (${config.fromEmail})` : "Gmail secundario"
+      } a ${email}. ¡Revisa tu bandeja de entrada!`,
     });
   } catch (err) {
     metric("test_email.sent", 1, { outcome: "error" });

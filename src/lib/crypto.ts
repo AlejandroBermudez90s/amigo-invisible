@@ -8,11 +8,12 @@ const AUTH_TAG_LENGTH = 16;
 function getEncryptionKey(): Buffer {
   const rawSecret =
     process.env.DRAW_SECRET?.trim() ||
+    process.env.RESEND_API_KEY?.trim() ||
     process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, "").trim();
 
   if (!rawSecret) {
     throw new Error(
-      "Falta configurar GMAIL_APP_PASSWORD o DRAW_SECRET en las variables de entorno."
+      "Falta configurar RESEND_API_KEY, GMAIL_APP_PASSWORD o DRAW_SECRET en las variables de entorno."
     );
   }
 

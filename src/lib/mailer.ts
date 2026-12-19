@@ -10,9 +10,13 @@ import type { EmailTemplate, EventDetails } from "./types";
 
 const COUNTRY_FLAG_REGEX = /[\u{1F1E6}-\u{1F1FF}]{2}/gu;
 
+export const CUSTOM_APP_URL = "https://amigoinvisible.invitale.es";
+
 const CID_HEADER = "header-banner@amigo-invisible";
 const CID_ENVELOPE = "secret-envelope@amigo-invisible";
 const CID_GIFTS = "gifts-garland@amigo-invisible";
+
+export type MailProvider = "resend" | "gmail" | "none";
 
 export function escapeHtml(str: string): string {
   return str
@@ -70,22 +74,6 @@ function getInlineAttachment(
   };
 }
 
-export function getGmailConfig() {
-  const user = process.env.GMAIL_USER?.trim() || "";
-  const appPassword = (process.env.GMAIL_APP_PASSWORD || "")
-    .replace(/\s+/g, "")
-    .trim();
-  const senderName =
-    process.env.GMAIL_SENDER_NAME?.trim() || "Amigo Invisible";
-
-  return {
-    user,
-    appPassword,
-    senderName,
-    configured: Boolean(user && appPassword),
-  };
-}
-
 export function maskEmail(email: string): string {
   const [local, domain] = email.split("@");
   if (!local || !domain) return "***";
@@ -93,9 +81,61 @@ export function maskEmail(email: string): string {
   return `${local.slice(0, 2)}***${local.slice(-1)}@${domain}`;
 }
 
+export function getMailConfig() {
+  const resendApiKey = process.env.RESEND_API_KEY?.trim() || "";
+  const senderName =
+    process.env.EMAIL_SENDER_NAME?.trim() ||
+    process.env.GMAIL_SENDER_NAME?.trim() ||
+    "Amigo Invisible";
+
+  if (resendApiKey) {
+    const fromEmail =
+      process.env.EMAIL_FROM?.trim() || "amigoinvisible@invitale.es";
+    return {
+      provider: "resend" as MailProvider,
+      configured: true,
+      resendApiKey,
+      fromEmail,
+      senderName,
+      senderEmailHint: fromEmail,
+      gmailUser: "",
+      gmailAppPassword: "",
+    };
+  }
+
+  const gmailUser = process.env.GMAIL_USER?.trim() || "";
+  const gmailAppPassword = (process.env.GMAIL_APP_PASSWORD || "")
+    .replace(/\s+/g, "")
+    .trim();
+
+  if (gmailUser && gmailAppPassword) {
+    return {
+      provider: "gmail" as MailProvider,
+      configured: true,
+      resendApiKey: "",
+      fromEmail: gmailUser,
+      senderName,
+      senderEmailHint: maskEmail(gmailUser),
+      gmailUser,
+      gmailAppPassword,
+    };
+  }
+
+  return {
+    provider: "none" as MailProvider,
+    configured: false,
+    resendApiKey: "",
+    fromEmail: "",
+    senderName,
+    senderEmailHint: null,
+    gmailUser: "",
+    gmailAppPassword: "",
+  };
+}
+
 export function createGmailTransporter() {
-  const { user, appPassword, configured } = getGmailConfig();
-  if (!configured) {
+  const cfg = getMailConfig();
+  if (cfg.provider !== "gmail") {
     throw new Error(
       "El correo secundario de Gmail aún no está configurado (GMAIL_USER y GMAIL_APP_PASSWORD)."
     );
@@ -109,10 +149,53 @@ export function createGmailTransporter() {
     maxConnections: 1,
     maxMessages: 50,
     auth: {
-      user,
-      pass: appPassword,
+      user: cfg.gmailUser,
+      pass: cfg.gmailAppPassword,
     },
   });
+}
+
+export async function sendViaResend({
+  toEmail,
+  subject,
+  html,
+  text,
+}: {
+  toEmail: string;
+  subject: string;
+  html: string;
+  text: string;
+}) {
+  const cfg = getMailConfig();
+  if (cfg.provider !== "resend") {
+    throw new Error("Falta configurar RESEND_API_KEY.");
+  }
+
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${cfg.resendApiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: `${cfg.senderName} <${cfg.fromEmail}>`,
+      to: [toEmail],
+      subject,
+      html,
+      text,
+    }),
+  });
+
+  if (!res.ok) {
+    let errText = `Error de Resend (${res.status})`;
+    try {
+      const data = (await res.json()) as { message?: string };
+      if (data.message) errText = data.message;
+    } catch {
+      // keep default error text
+    }
+    throw new Error(errText);
+  }
 }
 
 function buildEventDetailsRows(event: EventDetails): string {
@@ -149,11 +232,17 @@ function buildEventDetailsRows(event: EventDetails): string {
   `;
 }
 
-function buildIllustratedHeader(title: string, subtitle: string): string {
+function buildIllustratedHeader(
+  title: string,
+  subtitle: string,
+  headerImgSrc: string
+): string {
   return `
     <tr>
       <td style="background-color:#174234;padding:0;line-height:0;font-size:0;">
-        <img src="cid:${CID_HEADER}" alt="Decoración navideña" width="560" style="display:block;width:100%;height:auto;border:0;" />
+        <img src="${escapeHtml(
+          headerImgSrc
+        )}" alt="Decoración navideña" width="560" style="display:block;width:100%;height:auto;border:0;" />
       </td>
     </tr>
     <tr>
@@ -169,14 +258,13 @@ function buildIllustratedHeader(title: string, subtitle: string): string {
   `;
 }
 
-function buildFooter(footerText: string, extraLine?: string): string {
+function buildFooter(footerText: string): string {
   return `
     <tr>
       <td style="padding:20px 28px 24px;background:#faf6ee;border-top:1px solid #eadfcd;text-align:center;">
         <p style="margin:0;color:#57534e;font-size:13px;line-height:1.55;">
           ${escapeMultilineHtml(footerText)}
         </p>
-        ${extraLine || ""}
       </td>
     </tr>
     <tr>
@@ -190,12 +278,15 @@ export function buildSecretLinkEmail({
   revealUrl,
   event,
   template,
+  useHostedImages = false,
+  assetBaseUrl = CUSTOM_APP_URL,
 }: {
   giverName: string;
   revealUrl: string;
   event: EventDetails;
   template?: Partial<EmailTemplate>;
-  baseUrl?: string;
+  useHostedImages?: boolean;
+  assetBaseUrl?: string;
 }) {
   const title = event.title.trim() || "Amigo Invisible";
   const vars = { nombre: giverName, evento: title };
@@ -207,6 +298,14 @@ export function buildSecretLinkEmail({
   const intro = interpolateEmailText(resolved.intro, vars);
   const buttonText = interpolateEmailText(resolved.buttonText, vars);
   const footer = interpolateEmailText(resolved.footer, vars);
+
+  const cleanAssetBase = assetBaseUrl.replace(/\/$/, "");
+  const headerImgSrc = useHostedImages
+    ? `${cleanAssetBase}/christmas/header-banner.jpg`
+    : `cid:${CID_HEADER}`;
+  const envelopeImgSrc = useHostedImages
+    ? `${cleanAssetBase}/christmas/secret-envelope.jpg`
+    : `cid:${CID_ENVELOPE}`;
 
   const messageBlock = event.customMessage.trim()
     ? `<div style="margin:18px 0 0;padding:14px 16px;background:#fff8e6;border-left:4px solid #d4a64a;border-radius:10px;color:#78350f;font-size:14px;line-height:1.55;">${escapeMultilineHtml(
@@ -220,7 +319,7 @@ export function buildSecretLinkEmail({
 <head><meta charset="utf-8" /></head>
 <body style="margin:0;padding:24px 14px;background-color:#ede7dc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:22px;overflow:hidden;border:1px solid #dfd2bc;box-shadow:0 12px 36px rgba(19,60,46,0.12);">
-    ${buildIllustratedHeader(title, subtitle)}
+    ${buildIllustratedHeader(title, subtitle, headerImgSrc)}
     <tr>
       <td style="padding:30px 28px 24px;background:#ffffff;">
         <p style="margin:0 0 12px;color:#111827;font-size:18px;font-weight:700;">${renderHtmlText(
@@ -231,7 +330,9 @@ export function buildSecretLinkEmail({
         )}</p>
 
         <div style="margin:24px 0;padding:22px 20px 26px;background:#fffdf9;border:1px solid #e7dbc7;border-radius:18px;text-align:center;">
-          <img src="cid:${CID_ENVELOPE}" alt="Sobre navideño lacrado" width="190" style="display:block;width:190px;max-width:100%;height:auto;margin:0 auto 18px;border:0;border-radius:12px;" />
+          <img src="${escapeHtml(
+            envelopeImgSrc
+          )}" alt="Sobre navideño lacrado" width="190" style="display:block;width:190px;max-width:100%;height:auto;margin:0 auto 18px;border:0;border-radius:12px;" />
           <a href="${escapeHtml(
             revealUrl
           )}" style="display:inline-block;background:#b91c1c;color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:15px 32px;border-radius:999px;border:2px solid #e8c77b;box-shadow:0 6px 18px rgba(185,28,28,0.28);">
@@ -267,10 +368,9 @@ export function buildSecretLinkEmail({
     .filter(Boolean)
     .join("\n");
 
-  const attachments: Mail.Attachment[] = [
-    getInlineAttachment("header"),
-    getInlineAttachment("envelope"),
-  ];
+  const attachments: Mail.Attachment[] = useHostedImages
+    ? []
+    : [getInlineAttachment("header"), getInlineAttachment("envelope")];
 
   return { subject, html, text, attachments };
 }
@@ -280,12 +380,15 @@ export function buildDirectEmail({
   receiverName,
   event,
   template,
+  useHostedImages = false,
+  assetBaseUrl = CUSTOM_APP_URL,
 }: {
   giverName: string;
   receiverName: string;
   event: EventDetails;
   template?: Partial<EmailTemplate>;
-  baseUrl?: string;
+  useHostedImages?: boolean;
+  assetBaseUrl?: string;
 }) {
   const title = event.title.trim() || "Amigo Invisible";
   const vars = { nombre: giverName, evento: title };
@@ -296,6 +399,14 @@ export function buildDirectEmail({
   const greeting = interpolateEmailText(resolved.greeting, vars);
   const intro = interpolateEmailText(resolved.intro, vars);
   const footer = interpolateEmailText(resolved.footer, vars);
+
+  const cleanAssetBase = assetBaseUrl.replace(/\/$/, "");
+  const headerImgSrc = useHostedImages
+    ? `${cleanAssetBase}/christmas/header-banner.jpg`
+    : `cid:${CID_HEADER}`;
+  const giftsImgSrc = useHostedImages
+    ? `${cleanAssetBase}/christmas/gifts-garland.jpg`
+    : `cid:${CID_GIFTS}`;
 
   const messageBlock = event.customMessage.trim()
     ? `<div style="margin:18px 0 0;padding:14px 16px;background:#fff8e6;border-left:4px solid #d4a64a;border-radius:10px;color:#78350f;font-size:14px;line-height:1.55;">${escapeMultilineHtml(
@@ -309,7 +420,7 @@ export function buildDirectEmail({
 <head><meta charset="utf-8" /></head>
 <body style="margin:0;padding:24px 14px;background-color:#ede7dc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:22px;overflow:hidden;border:1px solid #dfd2bc;box-shadow:0 12px 36px rgba(19,60,46,0.12);">
-    ${buildIllustratedHeader(title, subtitle)}
+    ${buildIllustratedHeader(title, subtitle, headerImgSrc)}
     <tr>
       <td style="padding:30px 28px 24px;background:#ffffff;">
         <p style="margin:0 0 12px;color:#111827;font-size:18px;font-weight:700;">${renderHtmlText(
@@ -320,7 +431,9 @@ export function buildDirectEmail({
         )}</p>
 
         <div style="margin:22px 0;padding:20px 20px 26px;background:#fffdf9;border:2px dashed #c89b3c;border-radius:18px;text-align:center;">
-          <img src="cid:${CID_GIFTS}" alt="Regalos de Navidad" width="320" style="display:block;width:320px;max-width:100%;height:auto;margin:0 auto 14px;border:0;border-radius:12px;" />
+          <img src="${escapeHtml(
+            giftsImgSrc
+          )}" alt="Regalos de Navidad" width="320" style="display:block;width:320px;max-width:100%;height:auto;margin:0 auto 14px;border:0;border-radius:12px;" />
           <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.16em;color:#991b1b;font-weight:700;margin-bottom:6px;">Tu amigo invisible es</div>
           <div style="font-family:Georgia,'Times New Roman',serif;font-size:32px;font-weight:700;color:#133c2e;letter-spacing:-0.01em;">${renderHtmlText(
             receiverName
@@ -354,10 +467,9 @@ export function buildDirectEmail({
     .filter(Boolean)
     .join("\n");
 
-  const attachments: Mail.Attachment[] = [
-    getInlineAttachment("header"),
-    getInlineAttachment("gifts"),
-  ];
+  const attachments: Mail.Attachment[] = useHostedImages
+    ? []
+    : [getInlineAttachment("header"), getInlineAttachment("gifts")];
 
   return { subject, html, text, attachments };
 }

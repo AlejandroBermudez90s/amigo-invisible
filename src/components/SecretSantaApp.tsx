@@ -42,6 +42,7 @@ import type {
 
 interface ServerConfig {
   smtpConfigured: boolean;
+  provider?: "resend" | "gmail" | "none";
   requiresPassword: boolean;
   senderEmailHint: string | null;
 }
@@ -673,7 +674,9 @@ export function SecretSantaApp({
           {initialConfig.smtpConfigured ? (
             <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 border border-emerald-200 px-4 py-1.5 text-xs sm:text-sm text-emerald-900 font-medium">
               <MailCheck className="w-4 h-4 text-emerald-700" />
-              Gmail secundario conectado:{" "}
+              {initialConfig.provider === "resend"
+                ? "Envío autenticado (Resend):"
+                : "Gmail secundario conectado:"}{" "}
               <span className="font-mono text-xs bg-white/80 px-2 py-0.5 rounded-full border border-emerald-200/80">
                 {initialConfig.senderEmailHint}
               </span>

@@ -7,7 +7,9 @@ import {
   buildDirectEmail,
   buildSecretLinkEmail,
   createGmailTransporter,
-  getGmailConfig,
+  CUSTOM_APP_URL,
+  getMailConfig,
+  sendViaResend,
 } from "@/lib/mailer";
 import type { DrawRequest, FamilyGroup, Participant } from "@/lib/types";
 
@@ -26,13 +28,26 @@ function checkPassword(provided?: string): boolean {
   return timingSafeEqual(a, b);
 }
 
-function getBaseUrl(req: NextRequest): string {
+function getBaseUrl(req: NextRequest, preferCustomDomain: boolean): string {
+  const explicit = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (explicit && /^https?:\/\//i.test(explicit)) {
+    return explicit.replace(/\/$/, "");
+  }
+
   const origin = req.headers.get("origin");
+  if (
+    preferCustomDomain &&
+    (!origin || origin.includes(".vercel.app"))
+  ) {
+    return CUSTOM_APP_URL;
+  }
+
   if (origin && /^https?:\/\//i.test(origin)) {
     return origin.replace(/\/$/, "");
   }
 
-  const forwardedHost = req.headers.get("x-forwarded-host") || req.headers.get("host");
+  const forwardedHost =
+    req.headers.get("x-forwarded-host") || req.headers.get("host");
   const forwardedProto = req.headers.get("x-forwarded-proto") || "https";
   if (forwardedHost) {
     return `${forwardedProto}://${forwardedHost}`.replace(/\/$/, "");
@@ -120,13 +135,13 @@ export async function POST(req: NextRequest) {
       seenEmails.add(p.email);
     }
 
-    const config = getGmailConfig();
+    const config = getMailConfig();
     if (!config.configured) {
       metric("draw.completed", 1, { outcome: "not_configured", mode });
       return NextResponse.json(
         {
           error:
-            "El servidor aún no tiene configurado el Gmail secundario (GMAIL_USER y GMAIL_APP_PASSWORD).",
+            "El servidor aún no tiene configurado el envío de correos (RESEND_API_KEY o GMAIL_USER + GMAIL_APP_PASSWORD).",
         },
         { status: 500 }
       );
@@ -166,16 +181,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const baseUrl = getBaseUrl(req);
+    const useResend = config.provider === "resend";
+    const baseUrl = getBaseUrl(req, useResend);
     const createdAt = new Date().toISOString();
-    const transporter = createGmailTransporter();
 
     const sentRecipients: string[] = [];
     const failedRecipients: { name: string; email: string }[] = [];
 
+    const transporter = useResend ? null : createGmailTransporter();
+
     try {
-      // Verify SMTP credentials before sending any email
-      await transporter.verify();
+      if (transporter) {
+        await transporter.verify();
+      }
 
       for (const { giver, receiver } of pairings) {
         try {
@@ -198,7 +216,8 @@ export async function POST(req: NextRequest) {
               revealUrl,
               event,
               template: body.emailTemplate,
-              baseUrl,
+              useHostedImages: useResend,
+              assetBaseUrl: baseUrl,
             });
           } else {
             emailContent = buildDirectEmail({
@@ -206,28 +225,40 @@ export async function POST(req: NextRequest) {
               receiverName: receiver.name,
               event,
               template: body.emailTemplate,
-              baseUrl,
+              useHostedImages: useResend,
+              assetBaseUrl: baseUrl,
             });
           }
 
-          await transporter.sendMail({
-            from: { name: config.senderName, address: config.user },
-            replyTo: config.user,
-            to: { name: giver.name, address: giver.email },
-            subject: emailContent.subject,
-            html: emailContent.html,
-            text: emailContent.text,
-            attachments: emailContent.attachments,
-            headers: {
-              "X-Entity-Ref-ID": randomUUID(),
-            },
-          });
+          if (useResend) {
+            await sendViaResend({
+              toEmail: giver.email,
+              subject: emailContent.subject,
+              html: emailContent.html,
+              text: emailContent.text,
+            });
+          } else if (transporter) {
+            await transporter.sendMail({
+              from: { name: config.senderName, address: config.gmailUser },
+              replyTo: config.gmailUser,
+              to: { name: giver.name, address: giver.email },
+              subject: emailContent.subject,
+              html: emailContent.html,
+              text: emailContent.text,
+              attachments: emailContent.attachments,
+              headers: {
+                "X-Entity-Ref-ID": randomUUID(),
+              },
+            });
+          }
 
           sentRecipients.push(giver.email);
 
-          // Gentle human-like pacing so Gmail/Hotmail do not flag rapid bursts as spam
+          // Respect Resend 2 req/s rate limit and Gmail burst limits
           if (sentRecipients.length < pairings.length) {
-            await new Promise((resolve) => setTimeout(resolve, 1100));
+            await new Promise((resolve) =>
+              setTimeout(resolve, useResend ? 600 : 1100)
+            );
           }
         } catch {
           // Never log the receiver or pairing
@@ -235,7 +266,7 @@ export async function POST(req: NextRequest) {
         }
       }
     } finally {
-      transporter.close();
+      transporter?.close();
     }
 
     metric("draw.participants", participants.length, { mode });
