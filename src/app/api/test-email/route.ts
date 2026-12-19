@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { metric } from "@vercel/functions";
 import { encryptRevealToken } from "@/lib/crypto";
@@ -131,11 +131,15 @@ export async function POST(req: NextRequest) {
     try {
       await transporter.sendMail({
         from: { name: config.senderName, address: config.user },
+        replyTo: config.user,
         to: email,
-        subject: `[PRUEBA] ${emailContent.subject}`,
+        subject: emailContent.subject,
         html: emailContent.html,
         text: emailContent.text,
         attachments: emailContent.attachments,
+        headers: {
+          "X-Entity-Ref-ID": randomUUID(),
+        },
       });
     } finally {
       transporter.close();

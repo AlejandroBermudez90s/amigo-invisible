@@ -102,10 +102,12 @@ export function createGmailTransporter() {
   }
 
   return nodemailer.createTransport({
-    service: "gmail",
+    host: "smtp.gmail.com",
+    port: 465,
+    secure: true,
     pool: true,
-    maxConnections: 3,
-    maxMessages: 100,
+    maxConnections: 1,
+    maxMessages: 50,
     auth: {
       user,
       pass: appPassword,
@@ -212,13 +214,6 @@ export function buildSecretLinkEmail({
       )}</div>`
     : "";
 
-  const fallbackLink = `<p style="margin:14px 0 0;color:#9ca3af;font-size:11px;line-height:1.5;">
-    Si el botón no funciona, copia y pega este enlace en tu navegador:<br/>
-    <span style="color:#6b7280;word-break:break-all;">${escapeHtml(
-      revealUrl
-    )}</span>
-  </p>`;
-
   const html = `
 <!DOCTYPE html>
 <html lang="es">
@@ -248,7 +243,7 @@ export function buildSecretLinkEmail({
         ${messageBlock}
       </td>
     </tr>
-    ${buildFooter(footer, fallbackLink)}
+    ${buildFooter(footer)}
   </table>
 </body>
 </html>`;

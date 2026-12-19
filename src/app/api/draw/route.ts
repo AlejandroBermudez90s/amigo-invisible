@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { metric } from "@vercel/functions";
 import { encryptRevealToken } from "@/lib/crypto";
@@ -212,14 +212,23 @@ export async function POST(req: NextRequest) {
 
           await transporter.sendMail({
             from: { name: config.senderName, address: config.user },
+            replyTo: config.user,
             to: { name: giver.name, address: giver.email },
             subject: emailContent.subject,
             html: emailContent.html,
             text: emailContent.text,
             attachments: emailContent.attachments,
+            headers: {
+              "X-Entity-Ref-ID": randomUUID(),
+            },
           });
 
           sentRecipients.push(giver.email);
+
+          // Gentle human-like pacing so Gmail/Hotmail do not flag rapid bursts as spam
+          if (sentRecipients.length < pairings.length) {
+            await new Promise((resolve) => setTimeout(resolve, 1100));
+          }
         } catch {
           // Never log the receiver or pairing
           failedRecipients.push({ name: giver.name, email: giver.email });

@@ -1164,14 +1164,17 @@ export function SecretSantaApp({
                     : "border-[#e6ddd0] bg-[#fcfaf6] hover:border-stone-300"
                 }`}
               >
-                <div className="flex items-center gap-1.5 font-semibold text-sm text-stone-900 mb-1.5">
-                  <Mail className="w-4 h-4 text-red-700" />
-                  Nombre directo en el correo
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-sm text-stone-900">
+                    <Mail className="w-4 h-4 text-red-700" />
+                    Nombre directo en el correo
+                  </span>
+                  <span className="text-[11px] font-bold uppercase tracking-wide bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">
+                    Menos spam
+                  </span>
                 </div>
                 <p className="text-xs text-stone-600 leading-relaxed">
-                  El nombre aparece directamente al abrir el correo, sin hacer
-                  clic en ningún enlace. Ideal si ya has cerrado sesión en el
-                  Gmail secundario.
+                  El nombre aparece directamente en el correo <strong>sin ningún enlace externo</strong> (llega mucho mejor a Recibidos en Gmail y Hotmail). Solo cierra sesión en el Gmail secundario.
                 </p>
               </button>
             </div>
